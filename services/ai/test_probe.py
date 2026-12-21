@@ -55,6 +55,7 @@ def test_native_rejection_still_checks_validated_fallback(
     assert asyncio.run(run(["--live"])) != 0
     output = capsys.readouterr().out
     assert "Native tool | Inconclusive" in output
+    assert "Nested tool arguments | Inconclusive" in output
     assert "JSON fallback | Inconclusive" in output and "model unverified" in output
     assert "Model ID | Inconclusive" in output
     assert "private" not in output and "BLUE" not in output

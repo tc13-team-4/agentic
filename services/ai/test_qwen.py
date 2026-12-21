@@ -260,3 +260,30 @@ def test_reject_tool_finish_without_call(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(httpx.AsyncClient, "send", send)
     with pytest.raises(ProviderError):
         asyncio.run(Qwen.from_env().chat(messages))
+
+
+@pytest.mark.parametrize(
+    ("returned", "match"),
+    [
+        ("vendor/model", True),
+        ("route/vendor/model", True),
+        ("other/model", False),
+        ("model", False),
+        ("", False),
+    ],
+)
+def test_gateway_can_omit_only_the_routing_prefix(
+    monkeypatch: pytest.MonkeyPatch, returned: str, match: bool
+) -> None:
+    monkeypatch.setenv("QWEN_MODEL", "route/vendor/model")
+
+    async def send(
+        self: httpx.AsyncClient, request: httpx.Request, **kwargs: object
+    ) -> httpx.Response:
+        assert json.loads(request.content)["model"] == "route/vendor/model"
+        return httpx.Response(
+            200, json={"model": returned, "choices": [{"message": {"content": "OK"}}]}
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    assert asyncio.run(Qwen.from_env().completion(messages)) == ("OK", match)

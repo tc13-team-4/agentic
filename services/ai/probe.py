@@ -24,13 +24,13 @@ from qwen import (
 )
 
 
-class Arguments(BaseModel, extra="forbid"):
+class PreviewCount(BaseModel, extra="forbid"):
     count: int = Field(ge=1, le=5)
 
 
 class Preview(BaseModel, extra="forbid"):
     action: Literal["preview"]
-    arguments: Arguments
+    arguments: PreviewCount
 
 
 def user(text: str) -> Messages:
@@ -39,7 +39,12 @@ def user(text: str) -> Messages:
 
 async def interview(provider: Qwen) -> bool:
     """Use only fixed manager confirmations. Never apply a model proposal."""
-    history: list[Message] = []
+    history = [
+        Message(
+            role="assistant",
+            content="What role are you hiring for? Start with a working job title.",
+        )
+    ]
     request: dict[str, object] = {"department": "Sales"}
 
     async def ask(topic: str, text: str) -> Reply:
@@ -179,6 +184,12 @@ async def run(args: list[str]) -> int:
             return text.strip() == "BLUE"
         return False
 
+    async def tool() -> bool:
+        result = await provider.structured(
+            user("Propose a preview for three items."), PreviewCount, mode="tool"
+        )
+        return result.count == 3
+
     async def preview(mode: Mode) -> bool:
         result = await provider.structured(
             user("Propose a preview for three items."), Preview, mode=mode
@@ -204,7 +215,7 @@ async def run(args: list[str]) -> int:
         report(
             "Model ID",
             matched,
-            "exact match"
+            "matched vendor and model"
             if matched
             else "missing or different response model, check routing",
         )
@@ -244,7 +255,8 @@ async def run(args: list[str]) -> int:
         ]:
             await check(label, partial(exact, user(question), answer))
         await check("Native schema", lambda: preview("schema"))
-        await check("Native tool", lambda: preview("tool"))
+        await check("Native tool", tool)
+        await check("Nested tool arguments", lambda: preview("tool"))
         await check("JSON fallback", lambda: preview("prompt"))
         await check("Invalid output rejected", invalid)
         await check("Streaming", stream)

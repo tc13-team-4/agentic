@@ -172,7 +172,12 @@ class Qwen:
                 not in (None, "tool_calls" if message.get("tool_calls") else "stop")
             ):
                 raise InvalidResponse()
-            return message, data.get("model") == self.model
+            returned = data.get("model")
+            # ETIC strips the routing prefix but retains the full vendor/model ID.
+            routed = (
+                self.model.count("/") == 2 and self.model.partition("/")[2] == returned
+            )
+            return message, returned == self.model or routed
 
     async def chat(self, messages: Messages) -> str:
         text, _ = await self.completion(messages)

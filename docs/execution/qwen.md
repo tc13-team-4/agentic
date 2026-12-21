@@ -2,7 +2,7 @@
 
 [A01](https://github.com/tc13-team-4/agentic/issues/5) · 21 December 2026
 
-**Live status: untested.** No ETIC URL, model ID or credential was configured during implementation. The opt-in command stopped before sending a request. No provider latency, quota, context window, retention policy or unsupported feature has been established.
+**Live ETIC run, 21 December 2026.** The supplied credential and model worked. The final diagnostic exited 1 because two checks were inconclusive. Mixed French and Darija missed the expected count and a nested native tool argument arrived as a string. Keep the staffing guide on explicit JSON instructions with local validation. Require manager review of every proposal.
 
 ## Reproduce
 
@@ -21,30 +21,39 @@ uv run --directory services/ai --env-file "$PWD/.env" python probe.py --live
 
 The command uses fixed inputs only, including one deliberately invalid synthetic credential after the initial successful request. It checks the configured model before the optional features. It prints check names, outcomes, elapsed milliseconds and fixed advice. Do not enable HTTP debug logging. It exits 0 if all checks match, 1 if any are inconclusive and 2 for missing configuration or opt-in. A failed first request or rate limit stops the run. Subsequent checks are untested. CI runs only offline tests.
 
-**Recording results.** Replace each pending observation below with the date, sanitized outcome and measured time. Supported means the named check passed. A different reply, missing model ID, generic HTTP rejection or unexpected timeout is inconclusive. A missing or different initial model ID makes all subsequent results inconclusive. Mark unsupported only after confirming an explicit provider restriction. An unrun check stays untested. Elapsed times include client setup, network and any retry. The interview time covers all turns. Repeat before drawing performance conclusions.
+**Recording results.** Record the date, sanitized outcome and measured time when repeating these checks. Supported means the named check passed. A different reply, missing model ID, generic HTTP rejection or unexpected timeout is inconclusive. A missing or different initial model ID makes all subsequent results inconclusive. Mark unsupported only after confirming an explicit provider restriction. An unrun check stays untested. Elapsed times include client setup, network and any retry. The interview time covers all turns. Repeat before drawing performance conclusions.
 
 ## Capability matrix
 
+Timings below come from the final diagnostic run, with additional controls identified separately. Across three runs, basic chat took 1,474, 5,719 and 1,019 ms. The sample is too small for a latency guarantee. No feature was conclusively ruled out.
+
 | Capability | Verification method | Observed result | Status | Limitations | Recommended fallback |
 |---|---|---|---|---|---|
-| Authentication | Send valid bearer, then dummy bearer expecting 401 or 403 | No credential | Untested | Success alone cannot prove enforcement | Check access with ETIC and stay local |
-| Model availability | Match returned model ID exactly | No ID | Untested | Aliases may differ | Confirm ID with ETIC |
-| Basic chat and latency | Exact one-word reply, wall clock in ms | No sample | Untested | Single cold request | Manual or local guide |
-| System instruction | System color conflicts with user color | No sample | Untested | One precedence check | Keep all controls server-side |
-| Conversation | Recall code after assistant turn | No sample | Untested | Short history only | Use confirmed form fields |
-| English | Total two groups of jobs | No sample | Untested | Comprehension only | Local English questionnaire |
-| French | Total two groups in French | No sample | Untested | No fluency assessment | Manual entry |
-| Algerian Darija | Arabic-script headcount question | No sample | Untested | One dialect sample | Manual entry |
-| French and Darija | Mixed French and Latin-script Darija totals | No sample | Untested | One code-switching sample | Manual entry |
-| JSON and fallback | Prompt for preview with count 3, validate locally | No live sample | Untested | No response format or tools required | Reject invalid suggestions, stay local |
-| Native structured output | Send strict JSON Schema without schema in text | No sample | Untested | A match cannot establish universal enforcement | Prompted JSON and validation |
-| Native tool call | Force one Preview function with typed arguments | No sample | Untested | Forced selection only, no execution | Prompted JSON and validation |
-| Streaming | Require SSE content deltas, expected text and done marker | No sample | Untested | Does not measure buffering | Non-streamed chat |
-| Timeout | Impose a 10 ms client deadline | No sample | Untested | Does not establish gateway deadline | Keep draft, retry later |
-| Invalid response | Pass a plaintext completion through proposal validation | No live sample | Untested | Controlled mismatch | Discard response |
-| Failure handling | Invalid credential control, observe refusals and rate limits | No sample | Untested | No induced outage or quota exhaustion | Local guide and manual entry |
-| Staffing interview | Four synthetic turns through the same FastAPI suggestion function | No live sample | Untested | Checks structure and key facts, requires human quality review | Use the local workflow |
-| Provider limits | Record rejection status and latency during normal probes | No sample | Untested | No load testing, no inferred token limits | Keep turns small, ask ETIC for limits |
+| Authentication | Send valid bearer, then dummy bearer | Completion accepted, dummy denied in 913 ms | Supported | Checks access for this route only | Check access with ETIC and stay local |
+| Model availability | Match response model to requested ID | ETIC omitted one route prefix, vendor/model matched exactly | Supported | No independent verification of weights | Confirm ambiguous IDs with ETIC |
+| Basic chat and latency | Exact one-word reply | Matched in 1,019 ms | Supported | Includes client setup | Manual or local guide |
+| System instruction | System color conflicts with user color | System color won in 6,284 ms | Supported | Single precedence check | Keep all controls server-side |
+| Conversation | Recall code after assistant turn | Correct in 476 ms | Supported | Short history only | Use confirmed form fields |
+| English | Total two groups of jobs | Correct in 474 ms | Supported | Comprehension only | Local English questionnaire |
+| French | Total two groups in French | Correct in 361 ms | Supported | No fluency assessment | Manual entry |
+| Algerian Darija | Arabic-script headcount question | Correct in 837 ms | Supported | One dialect sample | Manual entry |
+| French and Darija | Mixed French and Latin-script Darija totals | Missed 6 on repeated probes, 1,261 ms in final run | Inconclusive | A separate repeat gave 5. Arithmetic and interpretation cannot be isolated | Enter and confirm each site count manually |
+| JSON and fallback | Prompt for preview with count 3, validate locally | Correct action and typed count in 957 ms | Supported | No native features required | Reject invalid suggestions, stay local |
+| Native structured output | Send strict JSON Schema without schema in text | Valid nested object in 733 ms | Supported | A match cannot establish universal enforcement | Prompted JSON and validation |
+| Native tool call | Force one PreviewCount function | One validated count of 3 in 627 ms | Supported | Flat arguments only, no execution | Prompted JSON and validation |
+| Nested tool arguments | Require an object inside Preview | Argument encoded as a string, rejected in 561 ms | Inconclusive | Also observed with automatic tool choice | Never coerce or dispatch. Use validated JSON |
+| Streaming | Require SSE content, expected text and done marker | Complete in 692 ms | Supported | No measurement of buffering or first token | Non-streamed chat |
+| Timeout | Impose a 10 ms client deadline | Client stopped in 12 ms | Supported | Gateway deadline unknown | Keep draft, retry later |
+| Invalid response | Validate a plaintext completion as a proposal | Rejected in 2,622 ms including generation | Supported | Controlled mismatch, malformed envelopes tested offline | Discard response |
+| Failure handling | Dummy credential and separate invalid-model control | Auth denied, unknown model returned HTTP 400 | Supported | No induced outage or quota exhaustion | Check configuration, continue locally |
+| Staffing interview | Four synthetic turns through the same FastAPI suggestion function | Final structured checks passed in 4,669 ms | Supported | Earlier attempts had multiple questions, changed language or expanded skill names | Ask about one skill at a time, review each field |
+| Context window, quotas, retention | Inspect ordinary response metadata | No request or token limit headers observed | Untested | No load test or retention agreement | Keep turns small and synthetic, confirm terms with ETIC |
+
+## Connected walkthrough
+
+With the [isolated manager demo](../../README.md#optional-connected-guide), choose **Qwen demo**. Start with “We have signed two new contracts in western Algeria. I need someone to manage those clients, but I don't really know what skills they should have or how to evaluate them.” Clarify the role and sites, then ask about language skills and CRM. Review proposals as they arrive. On the grid, ask how to assess French, then English.
+
+A Chromium walkthrough used a simulated manager identity, real web server action, FastAPI and ETIC. The first turn asked for clarification without proposing a field. Accepting reviewed suggestions produced Account Manager in Sales, two vacancies in Oran, one in Tlemcen, renewals, French and English, trainable CRM and two criteria with five scoring descriptions plus N/A each. The grid showed two of two essential skills covered. A separate attempt requesting both criteria together switched to local mode. The provider can return inconsistent replies, including a different language or a summary that conflicts with a field. Verify the actual proposal values before accepting.
 
 ## Offline evidence and boundaries
 
