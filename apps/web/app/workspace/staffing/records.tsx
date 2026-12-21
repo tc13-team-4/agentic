@@ -15,7 +15,7 @@ import {
 } from "./store";
 
 import { History, Time, fields, type Field } from "./history";
-import { nextStep } from "./tracker";
+import { lastActivity, nextStep, PreparationProgress } from "./tracker";
 import { vacancyTotal } from "./schema";
 
 export const offline = "Doxa is unavailable. Try again shortly.";
@@ -94,7 +94,7 @@ export function RecordList({
               </small>
               {manager && r.submission && r.status !== "submitted" && (
                 <small>
-                  Updated <Time value={r.updated_at} />
+                  Updated <Time value={lastActivity(r)} />
                 </small>
               )}
             </span>
@@ -215,6 +215,9 @@ export function RecordView({
           </div>
         )}
       </div>
+      {manager && record.status === "approved" && (
+        <PreparationProgress record={record} />
+      )}
       <section aria-label="Progress">
         {manager && record.history.length > 0 && (
           <h2 className="mt-6 font-semibold">Request history</h2>
