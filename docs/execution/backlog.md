@@ -24,7 +24,7 @@
 
 ## 2. Prepare and launch a campaign · stages 3–4
 
-- [ ] **07 · P0 · Prepare the posting and sourcing strategy manually** (06) — The recruiter reads the approved request, writes the job description, specifies location, qualifications, terms and required documents, then chooses sourcing channels and explains why. Keep both steps entirely manual, with no LLM drafting, rewriting or channel suggestions. The manager alone defines the shared criteria and scoring rubric for each approved version, without AI suggestions.
+- [ ] **07 · P0 · Prepare the posting and sourcing strategy manually** (06) — The recruiter reads the approved request, writes the job description, specifies location, qualifications, terms and required documents, then chooses sourcing channels and explains why. Keep both steps entirely manual, with no LLM drafting, rewriting or channel suggestions. The manager may review [guided preliminary criteria](../adr/0001-guided-staffing-preview.md) and personally finalizes the shared rubric after approval.
 - [ ] **08 · P0 · Authorize and record launch** (07) — HR reviews the exact profile and strategy, returns them for revision or approves them. The recruiter records which approved channels were used and activates the campaign. Prevent launch without both approvals. No external publishing integration.
 - [ ] **09 · P0 · Preserve every version** (08) — Retain revisions with author, date, reason and changes. Require HR approval for material revisions. Keep the previous approved profile and rubric accessible. Each application, screening decision and evaluation points to its actual version.
 - [ ] **10 · P1 · Compare versions** (09, 15, 24) — Show version badges, a field-level diff and per-version application, shortlist and final acceptance counts grouped by the original application version. Reviewers choose whether to revisit records. A revision never changes an existing decision automatically.
@@ -82,7 +82,7 @@
 
 ## Scope boundaries
 
-- The assistant may organize supplied facts, search authorized evidence and invoke permitted actions. Task 07 stays manual even through chat. HR approval of the profile and sourcing strategy remains mandatory.
+- The assistant may organize supplied facts, search authorized evidence and invoke permitted actions. Posting and sourcing in task 07 stay manual even through chat. HR approval of the profile and sourcing strategy remains mandatory.
 - Existing applications only. No public job board, external publishing engine or new application collection.
 - Human interviews, decisions and scores. No AI suitability percentage, automatic grading, automatic rejection or blind screening.
 - Suggest qualified assessors and replacements, but never assign without coordinator confirmation. Use one interview per skill and allow requested follow-up evaluations. No panel interviews or dedicated emergency button.

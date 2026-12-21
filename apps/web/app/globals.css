@@ -115,7 +115,7 @@ nav a,
 .identity,
 header,
 .sidebar > div,
-dialog > div {
+.nav-drawer > div {
   display: flex;
   align-items: center;
 }
@@ -175,14 +175,14 @@ dialog > div {
   min-height: 100svh;
 }
 .sidebar,
-dialog {
+.nav-drawer {
   background: var(--wash);
   width: 264px;
   padding: 0 16px;
   border-right: 1px solid var(--line);
 }
 .sidebar > div,
-dialog > div,
+.nav-drawer > div,
 header {
   height: 76px;
   justify-content: space-between;
@@ -190,7 +190,7 @@ header {
 }
 .sidebar button,
 header button,
-dialog button,
+.nav-drawer button,
 .logout {
   padding: 10px;
   color: var(--muted);
@@ -199,7 +199,7 @@ dialog button,
 .sidebar button:hover,
 header button:hover,
 .logout:hover,
-dialog button:hover {
+.nav-drawer button:hover {
   color: var(--ink);
   background: #ededf3;
 }
@@ -211,7 +211,7 @@ nav a {
   padding: 11px 12px;
 }
 .sidebar nav,
-dialog nav {
+.nav-drawer nav {
   margin-top: 24px;
 }
 .compact {
@@ -231,12 +231,12 @@ dialog nav {
 .mobile {
   display: none;
 }
-dialog {
+.nav-drawer {
   height: 100dvh;
   max-height: none;
   margin: 0;
 }
-dialog::backdrop {
+.nav-drawer::backdrop {
   background: #14132c52;
 }
 .content {

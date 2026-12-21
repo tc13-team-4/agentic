@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 
 const {
@@ -7,6 +8,11 @@ const {
   DEMO_PASSWORD,
   SUPABASE_URL,
   SUPABASE_PUBLISHABLE_KEY,
+  QWEN_CHAT_URL,
+  QWEN_MODEL,
+  QWEN_TIMEOUT_SECONDS,
+  QWEN_API_KEY,
+  DOXA_GUIDE_TOKEN,
   ...base
 } = process.env;
 if (
@@ -18,6 +24,10 @@ if (
   throw Error("Fill in .env using .env.example before starting Doxa Hire.");
 }
 const auth = { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY };
+const guide =
+  DEMO_MODE === "true" && QWEN_CHAT_URL && QWEN_MODEL && QWEN_API_KEY
+    ? { DOXA_GUIDE_TOKEN: randomUUID() }
+    : {};
 const services = [];
 function run(command, args, env) {
   const child = spawn(command, args, {
@@ -65,7 +75,7 @@ if (process.argv.includes("--non-demo")) {
       "--port",
       "8000",
     ],
-    {},
+    { ...guide, QWEN_CHAT_URL, QWEN_API_KEY, QWEN_MODEL, QWEN_TIMEOUT_SECONDS },
   );
   run(
     "pnpm",
@@ -74,6 +84,6 @@ if (process.argv.includes("--non-demo")) {
       "@doxa/web",
       process.argv.includes("--production") ? "start" : "dev",
     ],
-    { ...auth, DEMO_MODE, DEMO_PASSWORD },
+    { ...auth, ...guide, DEMO_MODE, DEMO_PASSWORD },
   );
 }

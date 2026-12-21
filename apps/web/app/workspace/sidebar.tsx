@@ -30,7 +30,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
         </button>
         <Wordmark />
       </header>
-      <dialog ref={drawer}>
+      <dialog className="nav-drawer" ref={drawer}>
         <div>
           <Wordmark />
           <button

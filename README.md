@@ -8,6 +8,8 @@ With Node 24+ and pnpm 12.30.1, run `pnpm install --frozen-lockfile` and `pnpm -
 
 Enter one role with a shared target date and requirements. Try two Account Manager vacancies in Oran and one in Tlemcen, with French and English required and CRM experience trainable. Back and Edit preserve your entries in memory. If you return to My requests, choose Resume preview to continue. Refreshing or leaving the page clears them. Saving and submission are part of [B02](https://github.com/tc13-team-4/agentic/issues/8).
 
+Select **Ask Doxa** during the request or **Build with Doxa** on Evaluation grid. The local guide asks one question at a time. Use English entries, comma-separated skills, an exact date and locations such as `Oran 2, Tlemcen 1`. Accept or dismiss suggestions, edit criteria and expand a row to check each scoring level. Selecting **Review** shows any gaps. See the [guided staffing decision](docs/adr/0001-guided-staffing-preview.md).
+
 With the dev server running, use `pnpm exec playwright install chromium` and `PREVIEW_ONLY=1 pnpm e2e staffing`. The full suite runs these scenarios through authenticated manager sign-in.
 
 ## Start locally
@@ -21,6 +23,12 @@ Install Node 24+, pnpm 12.30.1, stable Rust with Cargo, uv, Python 3.12+ and the
 5. Run `pnpm dev` and open [Doxa Hire](http://localhost:3000). Select a demo identity or use its email and the configured password. The email prefix is one of `manager`, `hr`, `recruiter`, `coordinator`, `assessor` or `candidate`, followed by `@demo.doxa.test`.
 
 With demo mode disabled, provision an Auth account and link its UUID to a role in `doxa.accounts` through a trusted admin connection. Managers also require a department. The app has no public registration. The sign-in cookie expires with the access token. Sign in again after expiry.
+
+## Optional connected guide
+
+Only use synthetic data. In the isolated seeded demo above, set `QWEN_CHAT_URL` to the full HTTPS chat completions endpoint, `QWEN_MODEL` to the supplied model ID and `QWEN_API_KEY` to its server-side credential. Start with `pnpm dev` and sign in as the manager. Open **Ask Doxa** and change **Local guide** to **Qwen demo**. Sending shares the current staffing form and up to 12 recent messages. The standalone preview always stays local.
+
+The launcher supplies a temporary private token to web and FastAPI and passes the provider credential only to FastAPI. The guide requests plain JSON and validates proposals before showing them for confirmation. On failure it switches back to local guidance and keeps the unsent reply. See the [ETIC capability matrix and opt-in diagnostic](docs/execution/qwen.md) for configuration, limits and verification status.
 
 ## Services
 

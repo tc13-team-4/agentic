@@ -48,6 +48,7 @@ jobs:
           pnpm lint
           pnpm build
           pnpm exec playwright install --with-deps chromium
+          pnpm exec playwright test -c tests/connected/playwright.config.ts
       - name: Initialize isolated Supabase and seed twice
         run: |
           supabase start -x studio,imgproxy,storage-api,realtime,edge-runtime,logflare,vector,supavisor,postgres-meta,inbucket
