@@ -112,7 +112,7 @@ test("Escape returns focus, Tab stays inside and an unknown search has an empty 
   await trigger(page).focus();
   await page.keyboard.press("Enter");
   await expect(search(page)).toBeFocused();
-  await expect(palette(page).getByRole("status")).toHaveText("2 actions");
+  await expect(palette(page).getByRole("status")).toHaveText("3 actions");
   for (let i = 0; i < 5; i++) {
     await page.keyboard.press("Tab");
     expect(
