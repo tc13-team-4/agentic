@@ -107,7 +107,7 @@ export default function Requests({
           <div className="request mx-auto max-w-[800px] px-5 py-6 sm:px-9 sm:py-8">
             <div className="flex items-center justify-between gap-3">
               <h1>New staffing request</h1>
-              <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-1 text-xs font-medium text-(--accent)">
+              <span className="inline-flex items-center gap-1 rounded-md bg-(--badge) px-2 py-1 text-xs font-medium text-(--accent)">
                 <Eye size={14} />
                 Preview
               </span>

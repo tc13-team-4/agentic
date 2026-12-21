@@ -1,15 +1,8 @@
 @import "tailwindcss";
+@import "./theme.css";
 @source "../../../packages/ui";
 
-:root {
-  --ink: #181923;
-  --muted: #636573;
-  --line: #e3e3e9;
-  --wash: #f8f8fb;
-  --accent: #4436b9;
-}
 body {
-  color: var(--ink);
   font-size: 15px;
   letter-spacing: -0.012em;
 }
@@ -31,7 +24,7 @@ button:disabled {
   cursor: wait;
 }
 :focus-visible {
-  outline: 3px solid #8275e9;
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
 h1 {
@@ -99,14 +92,14 @@ nav {
 }
 .credentials input {
   display: block;
-  border: 1px solid #cdcdd6;
+  border: 1px solid var(--control);
   margin-top: 7px;
   padding: 0 13px;
   font-weight: 400;
   font-size: 16px;
 }
 .credentials input::placeholder {
-  color: #898994;
+  color: var(--placeholder);
 }
 .primary,
 .demo-row,
@@ -123,11 +116,11 @@ header,
   gap: 10px;
   margin-top: 6px;
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
   justify-content: center;
 }
 .primary:hover {
-  background: #362c92;
+  background: var(--accent-hover);
 }
 .directory {
   width: min(100%, 380px);
@@ -157,7 +150,7 @@ header,
   color: var(--muted);
 }
 .demo-row svg:last-child {
-  color: #91919f;
+  color: var(--faint);
   transition: transform 0.15s;
 }
 .demo-row:hover,
@@ -168,7 +161,7 @@ header,
   transform: translateX(3px);
 }
 [role="alert"] {
-  color: #a2242b;
+  color: var(--danger);
 }
 .workspace {
   display: flex;
@@ -201,12 +194,12 @@ header button:hover,
 .logout:hover,
 .nav-drawer button:hover {
   color: var(--ink);
-  background: #ededf3;
+  background: var(--hover);
 }
 nav a {
   gap: 10px;
-  color: #382d97;
-  background: #ebe9fb;
+  color: var(--on-selected);
+  background: var(--selected);
   border-radius: 7px;
   padding: 11px 12px;
 }
@@ -237,7 +230,7 @@ nav a {
   margin: 0;
 }
 .nav-drawer::backdrop {
-  background: #14132c52;
+  background: var(--backdrop);
 }
 .content {
   flex: 1;
@@ -261,6 +254,7 @@ nav a {
 }
 .logout {
   gap: 8px;
+  white-space: nowrap;
 }
 .work {
   padding: 44px 6%;
@@ -351,14 +345,14 @@ nav a {
   min-height: 42px;
   padding: 0 16px;
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
   border-radius: 8px;
   font-weight: 500;
   font-size: 14px;
-  box-shadow: 0 1px 2px #1819231a;
+  box-shadow: 0 1px 2px var(--shadow);
 }
 .request-action:hover {
-  background: #362c92;
+  background: var(--accent-hover);
 }
 .request h1 {
   font-size: clamp(1.25rem, 3vw, 1.7rem);

@@ -1,5 +1,7 @@
 import { defineConfig } from "@playwright/test";
 export default defineConfig({
+  // Specs share the fixed API port.
+  workers: 1,
   use: {
     baseURL: "http://127.0.0.1:3095",
     launchOptions: { executablePath: process.env.CHROMIUM_PATH },

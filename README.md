@@ -30,6 +30,10 @@ Only use synthetic data. In the isolated seeded demo above, set `QWEN_CHAT_URL` 
 
 The launcher supplies a temporary private token to web and FastAPI and passes the provider credential only to FastAPI. The guide requests plain JSON and validates proposals before showing them for confirmation. On failure it switches back to local guidance and keeps the unsent reply. See the [ETIC capability matrix and opt-in diagnostic](docs/execution/qwen.md) for configuration, limits and verification status.
 
+## Theme
+
+The app follows the system theme until someone picks Light or Dark from the theme menu. The browser remembers the choice. Use the tokens in [theme.css](apps/web/app/theme.css) for new UI, with `--on-accent` for text on `--accent`. `tests/connected/theme.spec.ts` checks both themes against WCAG AA.
+
 ## Services
 
 | Service | Run independently from the repository root | Check |

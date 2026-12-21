@@ -46,16 +46,16 @@
 }
 .request-steps button[aria-current] span {
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
   border-color: var(--accent);
 }
 .secondary {
   padding: 0 12px;
-  border: 1px solid #d8d8e2;
+  border: 1px solid var(--outline);
   border-radius: 7px;
   color: var(--ink);
-  background: white;
-  box-shadow: 0 1px 2px #1717270a;
+  background: var(--surface);
+  box-shadow: 0 1px 2px var(--shadow-soft);
 }
 .secondary:hover {
   background: var(--wash);
@@ -63,9 +63,9 @@
 .notice {
   padding: 10px 12px;
   margin-bottom: 14px;
-  color: #864508;
-  background: #fff8eb;
-  border-left: 2px solid #e6ac57;
+  color: var(--warning);
+  background: var(--warning-wash);
+  border-left: 2px solid var(--warning-line);
   font-size: 14px;
 }
 @container (width<565px) {
@@ -112,13 +112,13 @@ details[open] summary.criterion-row span:first-child:before {
   height: 100dvh;
   margin: 0 0 0 auto;
   padding: 22px 26px;
-  box-shadow: -4px 0 32px #18192318;
+  box-shadow: -4px 0 32px var(--shadow);
 }
 .criterion-editor select {
   display: block;
   width: 100%;
-  background: white;
-  border: 1px solid #cdcdd6;
+  background: var(--surface);
+  border: 1px solid var(--control);
   border-radius: 8px;
   height: 42px;
   padding: 0 10px;
@@ -149,7 +149,7 @@ details[open] summary.criterion-row span:first-child:before {
   height: calc(100dvh - 76px);
   min-height: min(620px, 100dvh);
   max-height: 100dvh;
-  background: white;
+  background: var(--surface);
   color: var(--ink);
   border-left: 1px solid var(--line);
   font-size: 14px;
@@ -165,13 +165,13 @@ details[open] summary.criterion-row span:first-child:before {
 .choice {
   padding: 7px 10px;
   color: var(--accent);
-  border: 1px solid #dcd9f4;
+  border: 1px solid var(--accent-outline);
   border-radius: 7px;
   font-size: 13px;
   font-weight: 500;
 }
 .choice:hover {
-  background: #f5f4ff;
+  background: var(--accent-wash);
 }
 @media (min-width: 1051px) and (max-width: 1360px) {
   .workspace:has(.guide[open]) .sidebar {
@@ -229,12 +229,12 @@ body:has(.guide:modal, .criterion-editor:modal) {
   color: var(--accent);
 }
 .criterion-editor::backdrop {
-  background: #14132c52;
+  background: var(--backdrop);
 }
 .criterion-editor form > div:last-child {
   position: sticky;
   bottom: -22px;
-  background: white;
+  background: var(--surface);
   padding: 14px 0;
   border-top: 1px solid var(--line);
 }

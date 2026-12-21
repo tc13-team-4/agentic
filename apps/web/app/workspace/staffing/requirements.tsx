@@ -128,7 +128,7 @@ export function Requirements() {
               {r[category].map((skill) => (
                 <span
                   key={skill}
-                  className="inline-flex max-w-full items-center rounded-md bg-indigo-50 pl-2.5 text-sm text-indigo-950"
+                  className="inline-flex max-w-full items-center rounded-md bg-(--badge) pl-2.5 text-sm text-(--on-badge)"
                 >
                   <span className="wrap-anywhere">{skill}</span>
                   <span className="relative grid size-8 shrink-0 place-items-center rounded focus-within:ring-2">
@@ -157,7 +157,7 @@ export function Requirements() {
                   <button
                     type="button"
                     aria-label={"Remove " + skill}
-                    className="grid size-8 shrink-0 place-items-center rounded hover:bg-indigo-100"
+                    className="grid size-8 shrink-0 place-items-center rounded hover:bg-(--badge-hover)"
                     onClick={() => {
                       update(
                         category,

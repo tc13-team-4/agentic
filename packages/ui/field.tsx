@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 
 // Adapted from shadcn/ui's field, input and textarea primitives.
 const control =
-  "block w-full min-w-0 rounded-lg border border-[#cdcdd6] bg-white px-3 text-base font-normal shadow-xs placeholder:text-[#797a89] hover:border-[#a9a9b9] focus-visible:border-(--accent) focus-visible:ring-3 focus-visible:ring-indigo-100 focus-visible:outline-none aria-invalid:border-red-700 sm:text-sm";
+  "block w-full min-w-0 rounded-lg border border-(--control) bg-(--surface) px-3 text-base font-normal shadow-xs placeholder:text-(--placeholder) hover:border-(--control-hover) focus-visible:border-(--accent) focus-visible:ring-3 focus-visible:ring-(--focus-soft) focus-visible:outline-none aria-invalid:border-(--danger-strong) sm:text-sm";
 
 export function Input(props: ComponentProps<"input">) {
   return (

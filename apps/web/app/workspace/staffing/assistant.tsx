@@ -229,7 +229,7 @@ export function Assistant({
               key={i}
               className={
                 turn.role === "user"
-                  ? "ml-auto w-fit max-w-[92%] rounded-lg bg-indigo-50 px-3 py-2"
+                  ? "ml-auto w-fit max-w-[92%] rounded-lg bg-(--badge) px-3 py-2"
                   : "leading-relaxed"
               }
             >
@@ -384,7 +384,7 @@ export function Assistant({
           )}
           {loading && <p role="status">Preparing suggestions…</p>}
           <form
-            className="flex items-end gap-2 rounded-lg border border-[#cdcdd6] p-2 focus-within:border-(--accent)"
+            className="flex items-end gap-2 rounded-lg border border-(--control) p-2 focus-within:border-(--accent)"
             onSubmit={(e) => {
               e.preventDefault();
               send(answer);
@@ -416,7 +416,7 @@ export function Assistant({
               }}
             />
             <button
-              className="grid size-9 place-items-center rounded-md bg-(--accent) text-white disabled:opacity-45"
+              className="grid size-9 place-items-center rounded-md bg-(--accent) text-(--on-accent) disabled:opacity-45"
               disabled={loading || !!batch || !answer.trim() || !topic}
               aria-label="Send reply"
             >
