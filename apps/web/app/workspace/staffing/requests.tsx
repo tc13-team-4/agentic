@@ -1,4 +1,6 @@
 "use client";
+import { useUnsavedWarning } from "../use-unsaved-warning";
+import { invalidateInbox } from "../inbox/use-inbox";
 import "./staffing.css";
 
 import { ProposalProvider } from "./suggestions";
@@ -128,12 +130,7 @@ export default function Requests({
     reply !== (saved?.reply ?? "") ||
     content !== (saved?.content ?? serialize(blank));
   const unfinished = persisted ? unsaved : form.formState.isDirty || step > 0;
-  useEffect(() => {
-    if (!persisted || !unsaved) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [persisted, unsaved]);
+  useUnsavedWarning(persisted && unsaved);
 
   const {
     open: assistantOpen,
@@ -195,7 +192,7 @@ export default function Requests({
     id: string;
     message: string;
   } | null>(null);
-  const editable = (r: StaffingRecord) =>
+  const editable = (r: Pick<StaffingRecord, "status">) =>
     r.status === "draft" || r.status === "clarification";
 
   function show(record: StaffingRecord) {
@@ -299,6 +296,7 @@ export default function Requests({
         remember(result.record);
         start(blank, null);
         setRecord(result.record);
+        invalidateInbox();
         select(id, true);
       }
     }
@@ -421,10 +419,7 @@ export default function Requests({
                   manager
                   records={trackedRequests(records, filter, order)}
                   disabled={(record) =>
-                    !!busy ||
-                    (unfinished &&
-                      (record.status === "draft" ||
-                        record.status === "clarification"))
+                    !!busy || (unfinished && editable(record))
                   }
                   open={(id) => {
                     if (!unsaved && saved?.id === id) start(blank, null);

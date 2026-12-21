@@ -1,14 +1,15 @@
 "use client";
+import { invalidateInbox } from "../inbox/use-inbox";
 import "./staffing.css";
 
-import { useState, useRef } from "react";
+import { useRouter } from "next/navigation";
+import { useState, useRef, useTransition } from "react";
 import { ArrowLeft, ChevronRight, Check, X } from "lucide-react";
 import { EmptyState } from "@doxa/ui";
 import { roles } from "../../roles";
 import { useLinkedRequest } from "../use-linked-request";
 import { Review } from "./review";
 import {
-  loadRequest,
   reviewRequest,
   type Result,
   type StaffingRecord,
@@ -16,7 +17,7 @@ import {
 } from "./store";
 
 import { History, Time, fields, type Field } from "./history";
-import { nextStep } from "./tracker";
+import { lastActivity, nextStep, PreparationProgress } from "./tracker";
 import { vacancyTotal } from "./schema";
 
 export const offline = "Doxa is unavailable. Try again shortly.";
@@ -41,6 +42,16 @@ const next = {
   denied: "Closed",
   draft: "Continue editing",
 };
+function queueStep(r: StaffingRecord | StaffingSummary) {
+  if (r.status !== "approved") return next[r.status];
+  if (!r.posting_submitted_at)
+    return r.posting_updated_at
+      ? "Recruiter · Posting in progress"
+      : next.approved;
+  return r.rubric_submitted_at
+    ? "Ready for HR review"
+    : "Manager · Finalize rubric";
+}
 export function RecordList({
   records,
   manager,
@@ -95,7 +106,7 @@ export function RecordList({
               </small>
               {manager && r.submission && r.status !== "submitted" && (
                 <small>
-                  Updated <Time value={r.updated_at} />
+                  Updated <Time value={lastActivity(r)} />
                 </small>
               )}
             </span>
@@ -103,7 +114,7 @@ export function RecordList({
               <strong className="font-medium" data-state={r.status}>
                 {status(r)}
               </strong>
-              <small>{manager ? nextStep(r) : next[r.status]}</small>
+              <small>{manager ? nextStep(r) : queueStep(r)}</small>
             </span>
             <ChevronRight size={16} />
           </button>
@@ -118,10 +129,12 @@ export function RecordView({
   manager,
   close,
   update,
+  preparationRole = "manager",
 }: {
   record: StaffingRecord;
   manager?: boolean;
   close: () => void;
+
   update?: (r: StaffingRecord) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -156,6 +169,7 @@ export function RecordView({
     dialog.current?.close();
     setMessage("");
     update?.(result.record);
+    invalidateInbox();
     window.scrollTo(0, 0);
   }
   const ask = choice.field;
@@ -196,8 +210,13 @@ export function RecordView({
       >
         <strong data-state={record.status}>{status(record)}</strong>
         <span className="mr-auto">
-          {manager ? nextStep(record) : next[record.status]}
+          {manager ? nextStep(record) : queueStep(record)}
         </span>
+        {!manager && record.status === "approved" && (
+          <a className="secondary" href={"/workspace?preparation=" + record.id}>
+            {update ? "View preparation" : "Open posting"}
+          </a>
+        )}
         {active && (
           <div className="flex gap-2 max-sm:w-full max-sm:[&>button]:flex-1">
             <button
@@ -217,6 +236,9 @@ export function RecordView({
           </div>
         )}
       </div>
+      {manager && record.status === "approved" && (
+        <PreparationProgress record={record} />
+      )}
       <section aria-label="Progress">
         {manager && record.history.length > 0 && (
           <h2 className="mt-6 font-semibold">Request history</h2>
@@ -284,15 +306,16 @@ export function RecordView({
 
 export function SubmittedRequests({
   records,
+  selected,
   role,
 }: {
   records: StaffingSummary[] | null;
+  selected?: Result;
   role: "hr" | "recruiter";
 }) {
-  const [record, setRecord] = useState<StaffingRecord>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [items, setItems] = useState(records);
+  const router = useRouter();
+  const [busy, navigate] = useTransition();
+  const [record, setRecord] = useState(selected?.record);
   const [filter, setFilter] = useState("All");
   const hr = role === "hr";
   const { title, empty, note } = roles[role];
@@ -305,7 +328,7 @@ export function SubmittedRequests({
   };
   const rank = (r: StaffingSummary) =>
     r.status === "submitted" ? 0 : r.status === "clarification" ? 1 : 2;
-  const visible = items
+  const visible = records
     ?.filter((r) => filter === "All" || groups[r.status] === filter)
     .sort(
       (a, b) =>
@@ -314,24 +337,14 @@ export function SubmittedRequests({
           ? a.target_date.localeCompare(b.target_date)
           : 0),
     );
-  function show(r: StaffingRecord) {
-    setRecord(r);
-    setItems(
-      (list) =>
-        list?.map((item) =>
-          item.id === r.id
-            ? {
-                ...item,
-                status: r.status,
-                submission: r.submission,
-                updated_at: r.updated_at,
-                job_title: r.content.jobTitle,
-                department: r.content.department,
-                target_date: r.content.targetDate,
-                vacancies: r.content.vacancies,
-              }
-            : item,
-        ) ?? null,
+  if (selected?.error)
+    return (
+      <div className="work">
+        <a className="quiet" href="/workspace">
+          Back to requests
+        </a>
+        <p role="alert">{selected.error}</p>
+      </div>
     );
     window.scrollTo(0, 0);
   }
@@ -347,8 +360,8 @@ export function SubmittedRequests({
     return (
       <RecordView
         record={record}
-        close={() => setRecord(undefined)}
-        update={hr ? show : undefined}
+        close={() => router.push("/workspace")}
+        update={hr ? setRecord : undefined}
       />
     );
   return (
@@ -373,7 +386,6 @@ export function SubmittedRequests({
         </h2>
       )}
       {busy && <p role="status">Opening request…</p>}
-      {error && <p role="alert">{error}</p>}
       {!visible ? (
         <p role="alert">
           Staffing requests could not be loaded. Refresh to try again.

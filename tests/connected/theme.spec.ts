@@ -35,6 +35,13 @@ const test = base.extend<{ account: { role: string } }>({
   account: async ({ context, baseURL }, use) => {
     const account = { role: "manager" };
     const api = createServer((req, res) => {
+      if (
+        req.url === "/v1/inbox" &&
+        req.headers.authorization === "Bearer demo" &&
+        account.role !== "candidate" &&
+        account.role !== "denied"
+      )
+        return res.end(JSON.stringify({ viewer: "synthetic", items: [] }));
       if (req.url !== "/v1/me" || req.headers.authorization !== "Bearer demo")
         return res.writeHead(401).end();
       if (account.role === "denied") return res.writeHead(403).end();

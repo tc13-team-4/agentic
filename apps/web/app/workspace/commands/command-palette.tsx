@@ -89,6 +89,14 @@ export default function CommandPalette({ load }: { load: Load }) {
               setOpening((current) => (current === opening ? 0 : current))
             }
             onSelect={(href) => {
+              // Leaving an editor entirely must honor its beforeunload warning.
+              if (
+                href === "/workspace?view=inbox" ||
+                new URL(location.href).searchParams.has("preparation")
+              ) {
+                window.location.assign(href);
+                return;
+              }
               navigated.current = true;
               startTransition(() => router.push(href));
             }}

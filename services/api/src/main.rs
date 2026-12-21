@@ -1,4 +1,5 @@
 mod audit;
+mod inbox;
 mod staffing;
 
 use axum::{
@@ -18,6 +19,7 @@ use uuid::Uuid;
 
 #[derive(Clone)]
 struct AppState {
+    inbox_delay_minutes: u32,
     db: PgPool,
     http: reqwest::Client,
     auth_url: String,
@@ -137,6 +139,7 @@ fn app(state: AppState) -> Router {
         .route("/health", get(health))
         .route("/openapi.json", get(|| async { Json(Contract::openapi()) }))
         .route("/v1/me", get(me))
+        .route("/v1/inbox", get(inbox::list))
         .route("/v1/accounts/{id}", get(account))
         .merge(audit::routes())
         .merge(staffing::routes())
@@ -150,6 +153,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     let state = AppState {
+        inbox_delay_minutes: env::var("DOXA_INBOX_DELAY_MINUTES")
+            .unwrap_or_else(|_| "1440".into())
+            .parse()?,
         db: PgPoolOptions::new()
             .max_connections(5)
             .connect(&env::var("DATABASE_URL")?)
@@ -176,6 +182,7 @@ mod tests {
 
     pub(crate) fn test_state() -> AppState {
         AppState {
+            inbox_delay_minutes: 1440,
             db: PgPool::connect_lazy("postgres://localhost/doxa").unwrap(),
             http: reqwest::Client::new(),
             auth_url: String::new(),

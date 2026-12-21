@@ -102,6 +102,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me": {
         parameters: {
             query?: never;
@@ -144,6 +160,22 @@ export interface paths {
         get: operations["read_staffing"];
         /** Creates or updates a draft. The client picks the ID, so a repeated save cannot create a second draft. */
         put: operations["save_staffing"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/staffing-requests/{id}/preparation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["read_preparation"];
+        put: operations["save_preparation"];
         post?: never;
         delete?: never;
         options?: never;
@@ -288,6 +320,25 @@ export interface components {
             id: string;
             role: components["schemas"]["Role"];
         };
+        Inbox: {
+            items: components["schemas"]["InboxItem"][];
+            /** Format: uuid */
+            viewer: string;
+        };
+        /** @enum {string} */
+        InboxAction: "review" | "clarify" | "posting" | "rubric";
+        InboxItem: {
+            action: components["schemas"]["InboxAction"];
+            department: string;
+            job_title: string;
+            reminder: boolean;
+            /** Format: uuid */
+            request_id: string;
+            /** Format: int32 */
+            revision: number;
+            /** Format: date-time */
+            since: string;
+        };
         InvalidStaffing: {
             issues: components["schemas"]["Issue"][];
         };
@@ -298,6 +349,50 @@ export interface components {
         };
         /** @enum {string} */
         Method: "Interview" | "Role-play" | "Case study" | "Work sample" | "Technical test";
+        Posting: {
+            channels: components["schemas"]["Source"][];
+            description: string;
+            documents: string[];
+            essential: string[];
+            instructions: string;
+            notes: string;
+            preferred: string[];
+            responsibilities: string[];
+            terms: string;
+            title: string;
+        };
+        Preparation: {
+            approved: components["schemas"]["StaffingContent"];
+            manager: string;
+            posting?: null | components["schemas"]["Posting"];
+            posting_submitted: boolean;
+            /** Format: int32 */
+            posting_version: number;
+            /** Format: int32 */
+            revision: number;
+            rubric?: components["schemas"]["Criterion"][] | null;
+            rubric_submitted: boolean;
+            /** Format: int32 */
+            rubric_version: number;
+        };
+        /** @description Only activity dates cross the preparation boundary. Working content stays private. */
+        PreparationActivity: {
+            /** Format: date-time */
+            posting_submitted_at?: string | null;
+            /** Format: date-time */
+            posting_updated_at?: string | null;
+            /** Format: date-time */
+            rubric_submitted_at?: string | null;
+            /** Format: date-time */
+            rubric_updated_at?: string | null;
+        };
+        PreparationInput: {
+            posting?: null | components["schemas"]["Posting"];
+            rubric?: components["schemas"]["Criterion"][] | null;
+            submit: boolean;
+            /** Format: int32 */
+            version: number;
+        };
         /** @enum {string} */
         ReviewAction: "approve" | "deny" | "clarify";
         ReviewEntry: {
@@ -343,6 +438,10 @@ export interface components {
              */
             version: number;
         };
+        Source: {
+            channel: components["schemas"]["Channel"];
+            reason: string;
+        };
         /** @description Counts and dates stay as entered so an incomplete draft can be saved and reopened. */
         StaffingContent: {
             criteria: components["schemas"]["Criterion"][];
@@ -356,7 +455,7 @@ export interface components {
             trainable: string[];
             vacancies: components["schemas"]["Vacancy"][];
         };
-        StaffingRecord: {
+        StaffingRecord: components["schemas"]["PreparationActivity"] & {
             content: components["schemas"]["StaffingContent"];
             history: components["schemas"]["ReviewEntry"][];
             /** Format: uuid */
@@ -371,7 +470,7 @@ export interface components {
         };
         /** @enum {string} */
         StaffingStatus: "draft" | "submitted" | "clarification" | "approved" | "denied";
-        StaffingSummary: {
+        StaffingSummary: components["schemas"]["PreparationActivity"] & {
             department: string;
             /** Format: uuid */
             id: string;
@@ -694,6 +793,43 @@ export interface operations {
             };
         };
     };
+    list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inbox"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     me: {
         parameters: {
             query?: never;
@@ -877,6 +1013,126 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_preparation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preparation"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    save_preparation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreparationInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preparation"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidStaffing"];
+                };
             };
             503: {
                 headers: {

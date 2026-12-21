@@ -62,8 +62,10 @@ test("a manager reaches the request form by keyboard alone and keeps unsaved ent
   await page.keyboard.press(shortcut);
   await expect(search(page)).toBeFocused();
   const options = palette(page).getByRole("option");
-  await expect(options).toHaveCount(2);
+  await expect(options).toHaveCount(3);
   await expect(options.first()).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowDown");
+  await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowDown");
   await expect(options.last()).toHaveAttribute("aria-selected", "true");
   await expect(search(page)).toHaveAttribute(
@@ -110,7 +112,7 @@ test("Escape returns focus, Tab stays inside and an unknown search has an empty 
   await trigger(page).focus();
   await page.keyboard.press("Enter");
   await expect(search(page)).toBeFocused();
-  await expect(palette(page).getByRole("status")).toHaveText("2 actions");
+  await expect(palette(page).getByRole("status")).toHaveText("3 actions");
   for (let i = 0; i < 5; i++) {
     await page.keyboard.press("Tab");
     expect(
@@ -153,6 +155,7 @@ test("each role is offered only its own destinations and the browser receives no
     await page.keyboard.press(shortcut);
     await expect(palette(page).getByRole("option")).toHaveText([
       title + "Go to your workspace",
+      "InboxView pending actions",
       ...others,
     ]);
   }
@@ -168,7 +171,7 @@ test("a manager without a department is neither offered nor given the request fo
   account.department = null;
   await openWorkspace(page);
   await page.keyboard.press(shortcut);
-  await expect(palette(page).getByRole("option")).toHaveCount(1);
+  await expect(palette(page).getByRole("option")).toHaveCount(2);
   await page.goto("/workspace?view=new-request");
   await expect(heading(page, "Page unavailable")).toBeVisible();
 });
@@ -201,7 +204,7 @@ test("candidates have no palette and restricted or unknown addresses look the sa
   await page.keyboard.press(shortcut);
   await expect(palette(page)).toHaveCount(0);
   const text = [];
-  for (const view of ["new-request", "unknown"]) {
+  for (const view of ["new-request", "unknown", "inbox"]) {
     await page.goto("/workspace?view=" + view);
     await expect(heading(page, "Page unavailable")).toBeVisible();
     text.push(await page.getByRole("main").innerText());
@@ -221,7 +224,7 @@ test("a failed load can be retried and an expired session is explained", async (
   await expect(palette(page).getByRole("option")).toHaveCount(0);
   account.status = 200;
   await palette(page).getByRole("button", { name: "Try again" }).press("Enter");
-  await expect(palette(page).getByRole("option")).toHaveCount(2);
+  await expect(palette(page).getByRole("option")).toHaveCount(3);
   await expect(search(page)).toBeFocused();
   // Reopening at once must work, before the closed dialog has reported back.
   await page.keyboard.press("Escape");
@@ -242,7 +245,7 @@ test("the shortcut cannot bypass an open modal and the palette fits a phone", as
   await expect(palette(page)).toHaveCount(0);
   await page.keyboard.press("Escape");
   await trigger(page).click();
-  await expect(palette(page).getByRole("option")).toHaveCount(1);
+  await expect(palette(page).getByRole("option")).toHaveCount(2);
   const box = (await palette(page).boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(375);
