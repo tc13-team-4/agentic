@@ -243,6 +243,17 @@ export interface components {
         };
         /** @enum {string} */
         Method: "Interview" | "Role-play" | "Case study" | "Work sample" | "Technical test";
+        /** @description Only activity dates cross the preparation boundary. Working content stays private. */
+        PreparationActivity: {
+            /** Format: date-time */
+            posting_submitted_at?: string | null;
+            /** Format: date-time */
+            posting_updated_at?: string | null;
+            /** Format: date-time */
+            rubric_submitted_at?: string | null;
+            /** Format: date-time */
+            rubric_updated_at?: string | null;
+        };
         /** @enum {string} */
         ReviewAction: "approve" | "deny" | "clarify";
         ReviewEntry: {
@@ -294,7 +305,7 @@ export interface components {
             trainable: string[];
             vacancies: components["schemas"]["Vacancy"][];
         };
-        StaffingRecord: {
+        StaffingRecord: components["schemas"]["PreparationActivity"] & {
             content: components["schemas"]["StaffingContent"];
             history: components["schemas"]["ReviewEntry"][];
             /** Format: uuid */
@@ -309,7 +320,7 @@ export interface components {
         };
         /** @enum {string} */
         StaffingStatus: "draft" | "submitted" | "clarification" | "approved" | "denied";
-        StaffingSummary: {
+        StaffingSummary: components["schemas"]["PreparationActivity"] & {
             department: string;
             /** Format: uuid */
             id: string;

@@ -522,3 +522,30 @@ async fn clarification_rounds_keep_work_private_and_pin_both_values() {
         account_manager()
     );
 }
+
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL"]
+async fn manager_tracker_distinguishes_unstarted_work_from_submissions() {
+    let api = Api::start().await;
+    let manager = api.account("manager").await;
+    let hr = api.account("hr").await;
+    let id = Uuid::new_v4();
+    assert_eq!(api.save(manager, id, 0, &account_manager()).await.0, 200);
+    assert_eq!(api.submit(manager, id, 1).await.0, 200);
+    assert_eq!(
+        api.review(hr, id, 1, "approve", "Approved headcount").await,
+        200
+    );
+    let (_, record) = api.read(manager, id).await;
+    let (_, list) = api.call(manager, "GET", "", None).await;
+    for item in [&record, &list[0]] {
+        for field in [
+            "posting_updated_at",
+            "posting_submitted_at",
+            "rubric_updated_at",
+            "rubric_submitted_at",
+        ] {
+            assert_eq!(item.get(field), Some(&Value::Null));
+        }
+    }
+}
