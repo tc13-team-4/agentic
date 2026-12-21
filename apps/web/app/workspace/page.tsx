@@ -59,7 +59,9 @@ export default async function Workspace({
       </main>
     );
   const requests =
-    role === "manager" || role === "hr" ? await staffingRequests() : undefined;
+    role === "manager" || role === "hr" || role === "recruiter"
+      ? await staffingRequests()
+      : undefined;
   return (
     <WorkspaceView
       connected={demoEnabled() && !!process.env.DOXA_GUIDE_TOKEN}

@@ -271,8 +271,8 @@ async fn a_draft_is_private_until_its_revision_reaches_hr() {
     assert_eq!(api.submit(other, id, 1).await.0, 404);
     assert_eq!(api.save(hr, id, 1, &draft).await.0, 403);
     assert_eq!(api.submit(hr, id, 1).await.0, 403);
-    assert_eq!(api.call(recruiter, "GET", "", None).await.0, 403);
-    assert_eq!(api.read(recruiter, id).await.0, 403);
+    assert!(!api.lists(recruiter, id).await);
+    assert_eq!(api.read(recruiter, id).await.0, 404);
 
     // A rejected submission changes nothing.
     let (status, invalid) = api.submit(manager, id, 1).await;
@@ -311,7 +311,7 @@ async fn a_draft_is_private_until_its_revision_reaches_hr() {
     for sql in [
         "UPDATE doxa.staffing_request_revisions SET revision = 9",
         "DELETE FROM doxa.staffing_request_revisions",
-        "TRUNCATE doxa.staffing_request_revisions",
+        "TRUNCATE doxa.staffing_request_revisions CASCADE",
     ] {
         let error = sqlx::query(sql).execute(&api.0.db).await.unwrap_err();
         assert!(error.to_string().contains("cannot be changed"), "{error}");
@@ -396,4 +396,129 @@ async fn malformed_drafts_are_refused_without_a_record() {
     assert_eq!(api.save(manager, id, 0, &large).await.0, 413);
     assert_eq!(api.save(manager, id, 3, &account_manager()).await.0, 404);
     assert!(!api.lists(manager, id).await);
+}
+
+impl Api {
+    async fn review(
+        &self,
+        user: Uuid,
+        id: Uuid,
+        revision: i32,
+        action: &str,
+        message: &str,
+    ) -> u16 {
+        self.call(
+            user,
+            "POST",
+            &format!("/{id}/review"),
+            Some(json!({"revision":revision,"action":action,"message":message})),
+        )
+        .await
+        .0
+    }
+}
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL"]
+async fn only_one_final_decision_can_release_a_request() {
+    let api = Api::start().await;
+    let manager = api.account("manager").await;
+    let hr = api.account("hr").await;
+    let recruiter = api.account("recruiter").await;
+    for action in ["approve", "deny", "race"] {
+        let id = Uuid::new_v4();
+        api.save(manager, id, 0, &account_manager()).await;
+        assert_eq!(api.review(hr, id, 1, "approve", "ok").await, 404);
+        api.submit(manager, id, 1).await;
+        assert!(!api.lists(recruiter, id).await);
+        for role in [manager, recruiter, api.account("candidate").await] {
+            assert_eq!(api.review(role, id, 1, "approve", "ok").await, 403);
+        }
+        assert_eq!(api.review(hr, id, 1, "deny", " ").await, 400);
+        assert_eq!(api.review(hr, id, 1, "approve", "").await, 400);
+        assert_eq!(
+            api.call(
+                hr,
+                "POST",
+                &format!("/{id}/review"),
+                Some(json!({"revision":1,"action":"approve"}))
+            )
+            .await
+            .0,
+            400
+        );
+        if action == "race" {
+            let (a, b) = tokio::join!(
+                api.review(hr, id, 1, "approve", "budget"),
+                api.review(hr, id, 1, "deny", "budget")
+            );
+            assert_eq!((a.min(b), a.max(b)), (200, 409));
+        } else {
+            assert_eq!(api.review(hr, id, 1, action, "budget").await, 200);
+        }
+        assert_eq!(api.review(hr, id, 1, "approve", "again").await, 409);
+        let record = api.read(manager, id).await.1;
+        assert_eq!(record["history"][0]["message"], "budget");
+        let approved = record["status"] == "approved";
+        if action != "race" {
+            assert_eq!(approved, action == "approve");
+        }
+        assert_eq!(api.lists(recruiter, id).await, approved);
+        let count:i64=sqlx::query_scalar(
+ "SELECT count(*) FROM doxa.recruiter_handoffs h JOIN doxa.audit_events e ON h.event_id=e.id
+ WHERE h.request_id=$1 AND e.action='staffing_request.handoff_created'",
+ ).bind(id).fetch_one(&api.0.db).await.unwrap();
+        assert_eq!(count, i64::from(approved));
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL"]
+async fn clarification_rounds_keep_work_private_and_pin_both_values() {
+    let api = Api::start().await;
+    let manager = api.account("manager").await;
+    let other = api.account("manager").await;
+    let hr = api.account("hr").await;
+    let recruiter = api.account("recruiter").await;
+    let id = Uuid::new_v4();
+    let mut data = account_manager();
+    api.save(manager, id, 0, &data).await;
+    api.submit(manager, id, 1).await;
+    for rev in 1..=2 {
+        let path = format!("/{id}/review");
+        let ask = |field: &str| {
+            Some(json!({"revision":rev,"action":"clarify","field":field,"message":"Which skills?"}))
+        };
+        assert_eq!(api.call(hr, "POST", &path, ask("unknown")).await.0, 400);
+        assert_eq!(api.call(hr, "POST", &path, ask("essential")).await.0, 200);
+        assert_eq!(api.review(hr, id, rev, "approve", "ok").await, 409);
+        assert!(!api.lists(recruiter, id).await);
+        let version = api.read(manager, id).await.1["version"].as_i64().unwrap() as i32;
+        assert_eq!(api.submit(manager, id, version).await.0, 400);
+        let old = data.clone();
+        data["essential"] = json!(["English", format!("Skill {rev}")]);
+        let body = json!({"content":data,"version":version,"reply":"Updated skills"});
+        let path = format!("/{id}");
+        assert_eq!(
+            api.call(other, "PUT", &path, Some(body.clone())).await.0,
+            404
+        );
+        assert_eq!(api.call(manager, "PUT", &path, Some(body)).await.0, 200);
+        let private = api.read(hr, id).await.1;
+        assert_eq!(private["content"], old);
+        assert_eq!(private["history"][0]["reply"], Value::Null);
+        assert_eq!(private["reply"], Value::Null);
+        assert_eq!(api.submit(manager, id, version + 1).await.0, 200);
+        let record = api.read(hr, id).await.1;
+        let entry = &record["history"][0];
+        assert_eq!(entry["before"], old);
+        assert_eq!(entry["after"], data);
+        assert_eq!(entry["reply"], "Updated skills");
+        assert_eq!(record["history"].as_array().unwrap().len(), rev as usize);
+        assert_eq!(api.review(hr, id, rev, "deny", "stale").await, 409);
+    }
+    assert_eq!(api.review(hr, id, 3, "approve", "ok").await, 200);
+    assert_eq!(
+        api.read(manager, id).await.1["history"][2]["before"],
+        account_manager()
+    );
 }

@@ -220,7 +220,7 @@ async fn the_database_rejects_changes_to_recorded_events() {
     for statement in [
         "UPDATE doxa.audit_events SET reason = 'changed'",
         "DELETE FROM doxa.audit_events",
-        "TRUNCATE doxa.audit_events",
+        "TRUNCATE doxa.audit_events CASCADE",
         "TRUNCATE doxa.campaigns CASCADE",
         "INSERT INTO doxa.audit_events(id, action, resource_type, resource_id)
             OVERRIDING SYSTEM VALUE SELECT id, action, resource_type, resource_id

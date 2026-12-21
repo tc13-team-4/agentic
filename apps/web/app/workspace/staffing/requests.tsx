@@ -25,6 +25,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { roles } from "../../roles";
 import { emptyLocation, requestSchema, type StaffingRequest } from "./schema";
 import { steps, checklist } from "./steps";
+import { History } from "./history";
 import { Review } from "./review";
 import { attempt, RecordList, RecordView } from "./records";
 import {
@@ -36,7 +37,13 @@ import {
   type StaffingSummary,
 } from "./store";
 
-type Saved = { id: string; version: number; content: string };
+type Saved = {
+  history?: StaffingRecord["history"];
+  reply?: string;
+  id: string;
+  version: number;
+  content: string;
+};
 type Notice = Omit<Result, "record"> & { content: string };
 
 /** Fixed key order lets saved and current entries be compared as text. */
@@ -101,6 +108,8 @@ export default function Requests({
   const persisted = initial !== undefined;
   const [records, setRecords] = useState(initial ?? []);
   const [saved, setSaved] = useState<Saved | null>(null);
+  const [reply, setReply] = useState("");
+  const question = saved?.history?.[0];
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState<"load" | "save" | "submit" | null>(null);
   const request = useWatch({ control: form.control }) as StaffingRequest;
@@ -111,7 +120,9 @@ export default function Requests({
     }
   }, [step, open]);
   const content = serialize(request);
-  const unsaved = content !== (saved?.content ?? serialize(blank));
+  const unsaved =
+    reply !== (saved?.reply ?? "") ||
+    content !== (saved?.content ?? serialize(blank));
   const unfinished = persisted ? unsaved : form.formState.isDirty || step > 0;
   useEffect(() => {
     if (!persisted || !unsaved) return;
@@ -123,9 +134,15 @@ export default function Requests({
   function start(content: StaffingRequest, saved: Saved | null) {
     form.reset(content);
     setSaved(saved);
+    setReply(saved?.reply ?? "");
     setNotice(null);
     setRecord(null);
-    setStep(0);
+    const field = saved?.history?.[0]?.field;
+    setStep(
+      field
+        ? steps.findIndex((step) => step.fields.some((f) => f === field))
+        : 0,
+    );
     setEditing(false);
   }
   function remember({ content, ...record }: StaffingRecord) {
@@ -133,6 +150,8 @@ export default function Requests({
       {
         ...record,
         job_title: content.jobTitle,
+        vacancies: content.vacancies,
+        target_date: content.targetDate,
         department: content.department,
       },
       ...records.filter(({ id }) => id !== record.id),
@@ -144,15 +163,18 @@ export default function Requests({
     setBusy(null);
     if (!record) return setNotice({ error, content });
     remember(record);
-    if (record.status === "draft")
+    if (record.status === "draft" || record.status === "clarification")
       start(record.content, {
         id,
         version: record.version,
+        history: record.history,
+        reply: record.reply ?? "",
         content: serialize(record.content),
       });
     // An unsaved request stays in memory while a submitted record is open.
     else if (!unsaved || id === saved?.id) start(blank, null);
-    if (record.status === "draft") setOpen(true);
+    if (record.status === "draft" || record.status === "clarification")
+      setOpen(true);
     else setRecord(record);
   }
   async function save(submit: boolean, copy = false) {
@@ -166,12 +188,20 @@ export default function Requests({
     setNotice(null);
     let result: Result = {};
     let current = version;
-    if (!version || content !== saved?.content) {
-      result = await attempt(saveDraft(id, version, values));
+    if (!version || unsaved) {
+      result = await attempt(
+        saveDraft(id, version, values, question && !copy ? reply : undefined),
+      );
       if (result.record) {
         current = result.record.version;
         remember(result.record);
-        setSaved({ id, version: current, content });
+        setSaved({
+          id,
+          version: current,
+          content,
+          history: saved?.history,
+          reply,
+        });
       }
     }
     if (submit && !result.error && !result.conflict) {
@@ -256,7 +286,10 @@ export default function Requests({
           <RecordList
             records={records}
             disabled={(record) =>
-              !!busy || (unfinished && record.status === "draft")
+              !!busy ||
+              (unfinished &&
+                (record.status === "draft" ||
+                  record.status === "clarification"))
             }
             open={load}
           />
@@ -309,6 +342,39 @@ export default function Requests({
                 )}
               </span>
             </div>
+            {question && (
+              <>
+                <History
+                  entry={question}
+                  draft={step === steps.length ? request : undefined}
+                />
+                {saved?.history && saved.history.length > 1 && (
+                  <details className="mb-4 text-sm">
+                    <summary className="cursor-pointer">
+                      Earlier clarifications
+                    </summary>
+                    {saved.history.slice(1).map((entry) => (
+                      <History entry={entry} key={entry.revision} />
+                    ))}
+                  </details>
+                )}
+                <p className="mb-2 text-sm">
+                  Your request is active. Review your changes and reply before
+                  resubmitting.
+                </p>
+                <label className="text-sm font-medium">
+                  Reply to HR
+                  <textarea
+                    className="review-note"
+                    rows={2}
+                    maxLength={2000}
+                    placeholder="Explain your changes"
+                    value={reply}
+                    onChange={(e) => setReply(e.target.value)}
+                  />
+                </label>
+              </>
+            )}
             <div className="request-steps">
               {labels.map((label, i) => {
                 const complete = gaps[i]?.length === 0;
@@ -368,6 +434,7 @@ export default function Requests({
                       <button
                         className="secondary"
                         disabled={!!busy}
+                        hidden={!!question}
                         onClick={() => save(false, true)}
                       >
                         Save as a new draft
@@ -459,10 +526,10 @@ export default function Requests({
                       <button
                         type="button"
                         className="request-action"
-                        disabled={!!busy}
+                        disabled={!!busy || (!!question && !reply.trim())}
                         onClick={() => save(true)}
                       >
-                        Submit to HR
+                        {question ? "Resubmit to HR" : "Submit to HR"}
                         <Send size={16} />
                       </button>
                     )

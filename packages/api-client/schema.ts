@@ -117,6 +117,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/staffing-requests/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["review_staffing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/staffing-requests/{id}/submit": {
         parameters: {
             query?: never;
@@ -228,9 +244,37 @@ export interface components {
         /** @enum {string} */
         Method: "Interview" | "Role-play" | "Case study" | "Work sample" | "Technical test";
         /** @enum {string} */
+        ReviewAction: "approve" | "deny" | "clarify";
+        ReviewEntry: {
+            action: components["schemas"]["ReviewAction"];
+            after?: null | components["schemas"]["StaffingContent"];
+            /** Format: date-time */
+            at: string;
+            author: string;
+            before?: null | components["schemas"]["StaffingContent"];
+            field?: null | components["schemas"]["ReviewField"];
+            message: string;
+            /** Format: date-time */
+            replied_at?: string | null;
+            replied_by?: string | null;
+            reply?: string | null;
+            /** Format: int32 */
+            revision: number;
+        };
+        /** @enum {string} */
+        ReviewField: "jobTitle" | "department" | "justification" | "targetDate" | "vacancies" | "responsibilities" | "essential" | "preferred" | "trainable" | "criteria";
+        ReviewInput: {
+            action: components["schemas"]["ReviewAction"];
+            field?: null | components["schemas"]["ReviewField"];
+            message: string;
+            /** Format: int32 */
+            revision: number;
+        };
+        /** @enum {string} */
         Role: "manager" | "hr" | "recruiter" | "coordinator" | "assessor" | "candidate";
         SaveDraft: {
             content: components["schemas"]["StaffingContent"];
+            reply?: string | null;
             /**
              * Format: int32
              * @description The version last loaded or saved. Use 0 to create the draft.
@@ -252,8 +296,10 @@ export interface components {
         };
         StaffingRecord: {
             content: components["schemas"]["StaffingContent"];
+            history: components["schemas"]["ReviewEntry"][];
             /** Format: uuid */
             id: string;
+            reply?: string | null;
             status: components["schemas"]["StaffingStatus"];
             submission?: null | components["schemas"]["Submission"];
             /** Format: date-time */
@@ -262,7 +308,7 @@ export interface components {
             version: number;
         };
         /** @enum {string} */
-        StaffingStatus: "draft" | "submitted";
+        StaffingStatus: "draft" | "submitted" | "clarification" | "approved" | "denied";
         StaffingSummary: {
             department: string;
             /** Format: uuid */
@@ -270,8 +316,10 @@ export interface components {
             job_title: string;
             status: components["schemas"]["StaffingStatus"];
             submission?: null | components["schemas"]["Submission"];
+            target_date: string;
             /** Format: date-time */
             updated_at: string;
+            vacancies: components["schemas"]["Vacancy"][];
         };
         Submission: {
             /** Format: int32 */
@@ -665,6 +713,67 @@ export interface operations {
                 content?: never;
             };
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    review_staffing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffingRecord"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
