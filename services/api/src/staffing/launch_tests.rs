@@ -5,17 +5,17 @@ fn rubric(criterion: &str) -> Value {
     json!([row("French"), row("English")])
 }
 
-struct Launch {
-    api: Api,
-    id: Uuid,
+pub(super) struct Launch {
+    pub(super) api: Api,
+    pub(super) id: Uuid,
     manager: Uuid,
-    hr: Uuid,
-    recruiter: Uuid,
+    pub(super) hr: Uuid,
+    pub(super) recruiter: Uuid,
 }
 
 impl Launch {
     /// An approved need whose posting and rubric have not started.
-    async fn start() -> Self {
+    pub(super) async fn start() -> Self {
         let api = Api::start().await;
         let (manager, hr) = (api.account("manager").await, api.account("hr").await);
         let recruiter = api.account("recruiter").await;
@@ -33,7 +33,7 @@ impl Launch {
     }
 
     /// A first version waiting for HR.
-    async fn submitted() -> Self {
+    pub(super) async fn submitted() -> Self {
         let launch = Self::start().await;
         assert_eq!(launch.write_posting(0, posting()).await, 200);
         assert_eq!(launch.write_rubric(0, "Explain a renewal").await, 200);
@@ -60,12 +60,12 @@ impl Launch {
         self.write(self.manager, body).await
     }
 
-    async fn approve(&self, revision: i32) -> u16 {
+    pub(super) async fn approve(&self, revision: i32) -> u16 {
         let body = json!({"revision":revision,"outcome":"approved","reason":"Matches the need"});
         self.post(self.hr, "/review", body).await.0
     }
 
-    async fn activate(&self, revision: i32, channels: Value) -> (u16, Value) {
+    pub(super) async fn activate(&self, revision: i32, channels: Value) -> (u16, Value) {
         let body = json!({"revision":revision,"channels":channels});
         self.post(self.recruiter, "", body).await
     }

@@ -82,3 +82,34 @@ A scan of the supplied archive with this mapping reports 400 mapped sources, no 
 3. Before storing a file, check that its SHA-256 matches the manifest. Read the PDF from the original archive.
 4. Use `source_id`, opening and profile version to recognize an application that was already imported, and `sha256` to detect a changed file.
 5. Show `no_text` and `unreadable` sources as incomplete documents.
+
+## Import into campaigns
+
+[B05](https://github.com/tc13-team-4/agentic/issues/18) files the inventoried sources as applications. The decision on storage is in [ADR 0002](../adr/0002-private-application-documents.md).
+
+1. Launch one campaign per opening. The demo uses two: a Data Analyst campaign for `data-analyst` and an Account Manager campaign for `account-manager`, each with profile version 1 in use.
+2. Name each campaign explicitly. Openings are never matched by title or CV content. From the repository root, with `DATABASE_URL` set to the target database:
+
+```sh
+cargo run --manifest-path services/api/Cargo.toml -- import \
+  --archive /path/to/archive.zip \
+  --manifest private/cv-inventory/manifest.json \
+  --mapping private/cv-inventory/mapping.csv \
+  --opening data-analyst=DA-2026-12-001 \
+  --opening account-manager=AM-2026-12-002 \
+  --actor <HR or recruiter account ID>
+```
+
+The command checks every input before writing. It stops with exit code 2 and creates nothing when the mapping is invalid or assigns a source twice, an opening has no configured or active campaign, a mapped profile version was never used by that campaign, or the actor is neither HR nor the recruiter of every campaign involved.
+
+Each source gets one application under its campaign and profile version, with its CV. Running the command again creates nothing new. It prints counts and the IDs of sources that need attention, never file contents or metadata. Exit code 1 means some sources need attention:
+
+| Report | Meaning |
+|---|---|
+| `incomplete` | The CV is missing, `unreadable` or `no_text`. The application exists and is flagged. |
+| `missing_files` | Listed in the manifest but absent from the archive. |
+| `checksum_mismatches` | The archive file differs from the manifest. Nothing is stored for it. |
+| `changed` | Already imported, but the manifest now gives another checksum or status. The stored file is kept. Review it before replacing anything by hand. |
+| `unmapped`, `not_in_manifest` | The manifest and mapping disagree. Nothing is created for those sources. |
+
+Synthetic fixtures may add a fourth mapping column, `candidate_id`, naming an existing candidate account. The supplied archive carries no identities, so its mapping never uses it.

@@ -20,6 +20,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/applications/{application}/documents/{document}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Returns one stored document. Access is checked on every request: HR, the
+         *     campaign's recruiter, or an assessor during an active assignment to this
+         *     application. Anything else gets 404 and no content. Each opening is audited.
+         */
+        get: operations["open_document"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/audit/campaigns": {
         parameters: {
             query?: never;
@@ -94,6 +115,40 @@ export interface paths {
             cookie?: never;
         };
         get: operations["filters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Active campaigns whose applications the caller can open. */
+        get: operations["list_campaigns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/campaigns/{id}/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The campaign's applications with their documents and incomplete flags. */
+        get: operations["campaign_applications"];
         put?: never;
         post?: never;
         delete?: never;
@@ -277,6 +332,26 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Application: {
+            /** @description Set only for a known candidate account. */
+            candidate?: string | null;
+            documents: components["schemas"]["Document"][];
+            /** Format: uuid */
+            id: string;
+            incomplete: boolean;
+            /**
+             * Format: int32
+             * @description The profile version it was received under.
+             */
+            profile_version: number;
+            /** Format: date-time */
+            received_at: string;
+            /** @description The archive reference of an imported application. */
+            source_id?: string | null;
+            status: components["schemas"]["ApplicationStatus"];
+        };
+        /** @enum {string} */
+        ApplicationStatus: "received";
         AuditActor: {
             /** Format: uuid */
             id: string;
@@ -375,6 +450,26 @@ export interface components {
             reference: string;
             title: string;
         };
+        CampaignApplications: {
+            /** @description Oldest first. */
+            applications: components["schemas"]["Application"][];
+            campaign: components["schemas"]["CampaignSummary"];
+        };
+        CampaignSummary: {
+            /** Format: int64 */
+            applications: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            incomplete: number;
+            /**
+             * Format: int32
+             * @description The version the campaign uses now.
+             */
+            profile_version: number;
+            reference: string;
+            title: string;
+        };
         /** @enum {string} */
         Channel: "Internal" | "Job boards" | "Professional networks" | "Specialized recruitment firm";
         Criterion: {
@@ -383,6 +478,23 @@ export interface components {
             method: components["schemas"]["Method"];
             skill: string;
         };
+        Document: {
+            /** @description A file is stored and can be opened. */
+            available: boolean;
+            extraction: components["schemas"]["Extraction"];
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["DocumentKind"];
+            name: string;
+            /** Format: int32 */
+            pages?: number | null;
+            /** @description A code such as `no_extractable_text` or `not_in_archive`. */
+            reason: string;
+        };
+        /** @enum {string} */
+        DocumentKind: "cv" | "supporting";
+        /** @enum {string} */
+        Extraction: "readable" | "no_text" | "unreadable" | "missing";
         Identity: {
             department?: string | null;
             display_name: string;
@@ -708,6 +820,52 @@ export interface operations {
             };
         };
     };
+    open_document: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application: string;
+                document: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": number[];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     campaigns: {
         parameters: {
             query?: {
@@ -937,6 +1095,88 @@ export interface operations {
                 content?: never;
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_campaigns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignSummary"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    campaign_applications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignApplications"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

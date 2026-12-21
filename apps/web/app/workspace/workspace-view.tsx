@@ -13,6 +13,7 @@ import { ThemeToggle } from "../theme-toggle";
 import Sidebar from "./sidebar";
 import Requests from "./staffing/requests";
 import AuditLink from "./audit/nav-link";
+import CampaignsLink from "./campaigns/nav-link";
 import { SubmittedRequests } from "./staffing/records";
 import type { Result, StaffingRecord, StaffingSummary } from "./staffing/store";
 import CommandPalette from "./commands/command-palette";
@@ -101,6 +102,9 @@ export default function WorkspaceView({
       </a>
       {user.role === "hr" && (
         <AuditLink current={pathname === "/workspace/audit"} />
+      )}
+      {(user.role === "hr" || user.role === "recruiter") && (
+        <CampaignsLink current={pathname.startsWith("/workspace/campaigns")} />
       )}
     </nav>
   );
