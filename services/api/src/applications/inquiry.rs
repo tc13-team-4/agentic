@@ -334,6 +334,8 @@ pub(crate) async fn read_inquiry(
         .map_err(unavailable)?;
     let mut application: Application = sqlx::query_as(&format!(
         "select p.id, p.source_id, a.display_name as candidate, p.profile_version, p.status,
+            p.screening_version, (select d.profile_version from doxa.screening_decisions d
+              where d.application_id = p.id order by d.sequence desc limit 1) as screened_under,
             e.occurred_at as received_at, {INCOMPLETE} as incomplete
         from doxa.applications p
         join doxa.audit_events e on e.id = p.event_id

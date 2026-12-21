@@ -3,8 +3,8 @@
 //! alone, after checking access again on each request.
 pub mod browse;
 pub mod import;
-pub mod screening;
 pub(crate) mod inquiry;
+pub mod screening;
 
 use crate::{
     AppState, Identity, Role,

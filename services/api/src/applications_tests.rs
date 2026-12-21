@@ -14,10 +14,10 @@ use std::path::PathBuf;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-#[path = "applications/screening_tests.rs"]
-mod screening;
 #[path = "applications/browse_tests.rs"]
 mod browse;
+#[path = "applications/screening_tests.rs"]
+mod screening;
 
 /// An active campaign with its own recruiter and HR director.
 struct Active {
