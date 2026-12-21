@@ -6,6 +6,7 @@ import Link from "next/link";
 import { auditApi, read } from "../../audit/api";
 import { Frame } from "../../audit/frame";
 import { CampaignFailure } from "../failure";
+import { InquiryCell } from "../inquiry";
 
 type Document = components["schemas"]["Document"];
 
@@ -54,13 +55,22 @@ export default async function CampaignApplicationsPage({
 }) {
   const { id } = await params;
   const api = await auditApi();
-  const result = /^[0-9a-f-]{36}$/i.test(id)
-    ? await read(
-        api.GET("/v1/campaigns/{id}/applications", {
-          params: { path: { id } },
-        }),
-      )
-    : { status: 404 };
+  const valid = /^[0-9a-f-]{36}$/i.test(id);
+  const [result, asked] = valid
+    ? await Promise.all([
+        read(
+          api.GET("/v1/campaigns/{id}/applications", {
+            params: { path: { id } },
+          }),
+        ),
+        read(
+          api.GET("/v1/campaigns/{id}/inquiries", {
+            params: { path: { id } },
+          }),
+        ),
+      ])
+    : [{ status: 404 }, { status: 404 }];
+  const inquiries = "data" in asked ? asked.data : null;
   const data = "data" in result ? result.data : null;
   return (
     <Frame>
@@ -100,6 +110,7 @@ export default async function CampaignApplicationsPage({
                     <th scope="col">Status</th>
                     <th scope="col">Received</th>
                     <th scope="col">Documents</th>
+                    {inquiries && <th scope="col">Manager opinion</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -136,6 +147,19 @@ export default async function CampaignApplicationsPage({
                           <span className="campaign-flag">No documents</span>
                         )}
                       </td>
+                      {inquiries && (
+                        <td>
+                          <InquiryCell
+                            application={application.id}
+                            label={application.source_id ?? "this application"}
+                            canAsk={inquiries.can_ask}
+                            inquiries={inquiries.inquiries.filter(
+                              (inquiry) =>
+                                inquiry.application_id === application.id,
+                            )}
+                          />
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

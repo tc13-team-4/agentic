@@ -2,6 +2,7 @@
 //! the campaign's recruiter can read them. A document is served by this API
 //! alone, after checking access again on each request.
 pub mod import;
+pub(crate) mod inquiry;
 
 use crate::{
     AppState, Identity, Role,
@@ -217,8 +218,9 @@ struct Opened {
 }
 
 /// Returns one stored document. Access is checked on every request: HR, the
-/// campaign's recruiter, or an assessor during an active assignment to this
-/// application. Anything else gets 404 and no content. Each opening is audited.
+/// campaign's recruiter, an assessor during an active assignment to this
+/// application, or a manager while a question about it waits for their reply.
+/// Anything else gets 404 and no content. Each opening is audited.
 #[utoipa::path(get, path = "/v1/applications/{application}/documents/{document}", params(("application" = Uuid, Path), ("document" = Uuid, Path)), responses((status = 200, content_type = "application/pdf", body = Vec<u8>), (status = 401), (status = 403), (status = 404), (status = 503)))]
 pub(crate) async fn open_document(
     State(state): State<AppState>,
@@ -226,11 +228,14 @@ pub(crate) async fn open_document(
     Path((application, document)): Path<(Uuid, Uuid)>,
 ) -> Result<Response, StatusCode> {
     let Json(user) = state.identity(&headers, None).await?;
-    if !matches!(user.role, Role::Hr | Role::Recruiter | Role::Assessor) {
+    if !matches!(
+        user.role,
+        Role::Hr | Role::Recruiter | Role::Assessor | Role::Manager
+    ) {
         return Err(StatusCode::FORBIDDEN);
     }
     let mut tx = state.db.begin().await.map_err(unavailable)?;
-    let opened: Opened = sqlx::query_as(
+    let opened: Opened = sqlx::query_as(&format!(
         "select d.name, d.kind, f.content, p.campaign_id, p.profile_version, p.source_id,
             p.event_id
         from doxa.application_documents d
@@ -242,18 +247,21 @@ pub(crate) async fn open_document(
         where d.id = $2 and d.application_id = $1 and case $4
           when 'hr' then true
           when 'recruiter' then k.posting_by = $3
+          when 'manager' then {}
           else exists (
             select from doxa.application_assignments g
             where g.application_id = p.id and g.account_id = $3 and g.revoked_at is null
               and now() >= g.starts_at and now() < g.ends_at)
         end",
-    )
+        inquiry::MANAGER_DOCUMENTS
+    ))
     .bind(application)
     .bind(document)
     .bind(user.id)
     .bind(match user.role {
         Role::Hr => "hr",
         Role::Recruiter => "recruiter",
+        Role::Manager => "manager",
         _ => "assessor",
     })
     .fetch_optional(&mut *tx)

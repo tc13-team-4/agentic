@@ -131,12 +131,16 @@ test("the recruiter opens imported applications and their private files", async 
   expect(opened.headers()["cache-control"]).toContain("no-store");
   expect(Buffer.compare(await opened.body(), pdf("CV-9001"))).toBe(0);
 
-  // HR reads it too. A manager and a coordinator get no content.
+  // HR reads it too. A manager without a question and a coordinator get no
+  // content.
   expect((await hr.request.get(href!)).status()).toBe(200);
   const coordinator = await as(browser, "Coordinator");
-  for (const page of [manager, coordinator]) {
+  for (const [page, status] of [
+    [manager, 404],
+    [coordinator, 403],
+  ] as const) {
     const denied = await page.request.get(href!);
-    expect(denied.status()).toBe(403);
+    expect(denied.status()).toBe(status);
     expect((await denied.body()).length).toBe(0);
   }
   await manager.goto("/workspace/campaigns/" + campaign.id);
