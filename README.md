@@ -47,4 +47,4 @@ For independent starts, export `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` for
 - In `services/ai`, run `uv sync --locked`, `uv run ruff check`, `uv run ruff format --check`, `uv run mypy .` and `uv run python -m pytest`.
 - With the seeded demo running, install Chromium using `pnpm exec playwright install chromium` and run `pnpm e2e`. To include the demo-disabled test, build the web app, start a second instance with `node --env-file=.env scripts/dev.mjs --non-demo`, then run `NON_DEMO_URL=http://localhost:3010 pnpm e2e`. CI runs both modes against isolated local services.
 
-[Acceptance scenarios](docs/execution/acceptance.md) include the future CV redaction checks. B01 does not ingest or embed documents.
+[Acceptance scenarios](docs/execution/acceptance.md) include the future CV redaction checks. B01 does not ingest or embed documents. To check a local CV archive before import, see the [CV inventory](docs/execution/cv-inventory.md).
