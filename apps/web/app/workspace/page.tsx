@@ -6,8 +6,15 @@ import { signOut } from "../actions";
 import { isRole } from "../roles";
 import { ThemeToggle } from "../theme-toggle";
 import WorkspaceView from "./workspace-view";
+import { loadCommands } from "./commands/load";
+import { canOpenView } from "./view";
 
-export default async function Workspace() {
+export default async function Workspace({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string | string[] }>;
+}) {
+  const { view } = await searchParams;
   const user = await identity();
   if (!user) redirect("/?error=expired");
   const logout = (
@@ -35,6 +42,21 @@ export default async function Workspace() {
       </main>
     );
   const { role, department, display_name } = user;
+  if (view !== undefined && !canOpenView(user, view))
+    return (
+      <main className="entry">
+        <div>
+          <Wordmark />
+          <h1>Page unavailable</h1>
+          <p role="alert">
+            This page does not exist or your account cannot open it.
+          </p>
+          <a className="primary" href="/workspace">
+            Go to your workspace
+          </a>
+        </div>
+      </main>
+    );
   const requests =
     role === "manager" || role === "hr" ? await staffingRequests() : undefined;
   return (
@@ -43,6 +65,7 @@ export default async function Workspace() {
       user={{ role, department, display_name }}
       logout={logout}
       requests={requests}
+      commands={role === "candidate" ? undefined : loadCommands}
     />
   );
 }

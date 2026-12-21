@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { Wordmark, EmptyState } from "@doxa/ui";
 import type { components } from "@doxa/api-client";
 import { roles } from "../roles";
@@ -10,6 +9,9 @@ import Requests from "./staffing/requests";
 import AuditLink from "./audit/nav-link";
 import { SubmittedRequests } from "./staffing/records";
 import type { StaffingSummary } from "./staffing/store";
+import CommandPalette from "./commands/command-palette";
+import type { Loaded } from "./commands/load";
+import { useRequestView } from "./use-request-view";
 
 export default function WorkspaceView({
   user,
@@ -18,6 +20,7 @@ export default function WorkspaceView({
   home = "/workspace",
   children,
   requests,
+  commands,
 }: {
   user: Omit<components["schemas"]["Identity"], "id">;
   logout?: React.ReactNode;
@@ -26,9 +29,10 @@ export default function WorkspaceView({
   children?: React.ReactNode;
   /** Null when loading failed. Omitted in the standalone preview, which saves nothing. */
   requests?: StaffingSummary[] | null;
+  commands?: () => Promise<Loaded>;
 }) {
   const { label, title, Icon, empty, note } = roles[user.role];
-  const [requestOpen, setRequestOpen] = useState(false);
+  const [requestOpen, setRequestOpen] = useRequestView(home);
   const candidate = user.role === "candidate";
   const nav = (
     <nav aria-label="Workspace">
@@ -69,6 +73,7 @@ export default function WorkspaceView({
       )}
       <main className="content">
         <div className="identity">
+          {commands && <CommandPalette load={commands} />}
           <div>
             <strong>{user.display_name}</strong>
             <span>

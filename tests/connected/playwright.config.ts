@@ -1,6 +1,6 @@
 import { defineConfig } from "@playwright/test";
 export default defineConfig({
-  // Specs share the fixed API port.
+  // Each spec serves its own identity API on the port the web app calls.
   workers: 1,
   use: {
     baseURL: "http://127.0.0.1:3095",
