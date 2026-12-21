@@ -29,8 +29,8 @@ export interface paths {
         };
         /**
          * Returns one stored document. Access is checked on every request: HR, the
-         *     campaign's recruiter, or an assessor during an active assignment to this
-         *     application. Anything else gets 404 and no content. Each opening is audited.
+         *     campaign's recruiter, an assessor during an active assignment to this
+         *     application, or the candidate whose application it is. Anything else gets 404 and no content. Each opening is audited.
          */
         get: operations["open_document"];
         put?: never;
@@ -181,6 +181,40 @@ export interface paths {
             cookie?: never;
         };
         get: operations["me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own applications, newest first. Candidates only. */
+        get: operations["my_applications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/applications/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One of the caller's own applications. Any other ID is 404 with no body. */
+        get: operations["my_application"];
         put?: never;
         post?: never;
         delete?: never;
@@ -470,6 +504,27 @@ export interface components {
             reference: string;
             title: string;
         };
+        CandidateApplication: {
+            documents: components["schemas"]["CandidateDocument"][];
+            /** Format: uuid */
+            id: string;
+            next_step: string;
+            opening: components["schemas"]["Opening"];
+            outcome?: null | components["schemas"]["Outcome"];
+            /** Format: date-time */
+            received_at: string;
+            stage: components["schemas"]["Stage"];
+            /** @description Received, under review and outcome, in order. */
+            timeline: components["schemas"]["Step"][];
+        };
+        CandidateDocument: {
+            /** @description A file is stored and can be opened. */
+            available: boolean;
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["DocumentKind"];
+            name: string;
+        };
         /** @enum {string} */
         Channel: "Internal" | "Job boards" | "Professional networks" | "Specialized recruitment firm";
         Criterion: {
@@ -601,6 +656,14 @@ export interface components {
         };
         /** @enum {string} */
         Method: "Interview" | "Role-play" | "Case study" | "Work sample" | "Technical test";
+        Opening: {
+            location?: string | null;
+            /** @description The public campaign reference. */
+            reference: string;
+            title: string;
+        };
+        /** @enum {string} */
+        Outcome: "selected" | "not_selected" | "withdrawn";
         /** @enum {string} */
         Part: "posting" | "rubric";
         Posting: {
@@ -751,6 +814,19 @@ export interface components {
             updated_at: string;
             vacancies: components["schemas"]["Vacancy"][];
         };
+        /** @enum {string} */
+        Stage: "received" | "under_review" | "outcome";
+        Step: {
+            /**
+             * Format: date-time
+             * @description When the step was reached, if it was.
+             */
+            at?: string | null;
+            stage: components["schemas"]["Stage"];
+            state: components["schemas"]["StepState"];
+        };
+        /** @enum {string} */
+        StepState: "done" | "current" | "upcoming";
         Submission: {
             /** Format: int32 */
             revision: number;
@@ -1251,6 +1327,88 @@ export interface operations {
                 content?: never;
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    my_applications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateApplication"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    my_application: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateApplication"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
