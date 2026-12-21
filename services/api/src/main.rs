@@ -125,7 +125,7 @@ impl Modify for AuthScheme {
 }
 
 #[derive(OpenApi)]
-#[openapi(paths(me, account, inbox::list, audit::events, audit::event, audit::filters, audit::campaigns, audit::campaign, staffing::list_staffing, staffing::read_staffing, staffing::save_staffing, staffing::submit_staffing, staffing::review_staffing, staffing::read_preparation, staffing::save_preparation, staffing::review_launch, staffing::revise_launch, staffing::launch_campaign, applications::list_campaigns, applications::campaign_applications, applications::open_document), components(schemas(Identity, Role)), modifiers(&AuthScheme), security(("bearer" = [])))]
+#[openapi(paths(me, account, inbox::list, audit::events, audit::event, audit::filters, audit::campaigns, audit::campaign, staffing::list_staffing, staffing::read_staffing, staffing::save_staffing, staffing::submit_staffing, staffing::review_staffing, staffing::read_preparation, staffing::save_preparation, staffing::review_launch, staffing::revise_launch, staffing::launch_campaign, applications::list_campaigns, applications::campaign_applications, applications::open_document, applications::screening::read_screening, applications::screening::decide, applications::screening::preview_forwarding, applications::screening::forward), components(schemas(Identity, Role)), modifiers(&AuthScheme), security(("bearer" = [])))]
 struct Contract;
 
 async fn health(State(state): State<AppState>) -> StatusCode {
@@ -144,6 +144,7 @@ fn app(state: AppState) -> Router {
         .route("/v1/accounts/{id}", get(account))
         .merge(audit::routes())
         .merge(applications::routes())
+        .merge(applications::screening::routes())
         .merge(staffing::routes())
         .with_state(state)
 }

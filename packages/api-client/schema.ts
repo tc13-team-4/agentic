@@ -41,6 +41,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/applications/{application}/screening": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The application's screening decisions, newest first. HR and the campaign's recruiter. */
+        get: operations["read_screening"];
+        put?: never;
+        /**
+         * Records one decision. Only the campaign's recruiter decides, from the version
+         *     they saw. A forwarded application takes no further decision.
+         */
+        post: operations["decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/audit/campaigns": {
         parameters: {
             query?: never;
@@ -151,6 +172,47 @@ export interface paths {
         get: operations["campaign_applications"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/campaigns/{id}/forwarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Forwards the eligible applications of a previewed selection in one
+         *     transaction, one audit event each. If any selected record changed since the
+         *     preview, nothing is forwarded (409). It never records a screening decision.
+         */
+        post: operations["forward"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/campaigns/{id}/forwarding/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Shows which selected applications would go to evaluation and why the others
+         *     would be skipped. Changes nothing.
+         */
+        post: operations["preview_forwarding"];
         delete?: never;
         options?: never;
         head?: never;
@@ -346,12 +408,22 @@ export interface components {
             profile_version: number;
             /** Format: date-time */
             received_at: string;
+            /**
+             * Format: int32
+             * @description The campaign's version at the latest screening decision.
+             */
+            screened_under?: number | null;
+            /**
+             * Format: int32
+             * @description Send it back with a screening decision.
+             */
+            screening_version: number;
             /** @description The archive reference of an imported application. */
             source_id?: string | null;
             status: components["schemas"]["ApplicationStatus"];
         };
         /** @enum {string} */
-        ApplicationStatus: "received";
+        ApplicationStatus: "received" | "deferred" | "shortlisted" | "rejected" | "forwarded";
         AuditActor: {
             /** Format: uuid */
             id: string;
@@ -495,6 +567,36 @@ export interface components {
         DocumentKind: "cv" | "supporting";
         /** @enum {string} */
         Extraction: "readable" | "no_text" | "unreadable" | "missing";
+        ForwardInput: {
+            applications: components["schemas"]["ForwardSelection"][];
+        };
+        ForwardItem: {
+            /** Format: uuid */
+            id: string;
+            skip?: null | components["schemas"]["SkipReason"];
+            /** @description Missing when the record is not found. */
+            source_id?: string | null;
+            status?: null | components["schemas"]["ApplicationStatus"];
+            /** Format: int32 */
+            version?: number | null;
+        };
+        ForwardPreviewInput: {
+            applications: string[];
+        };
+        ForwardSelection: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @description The `version` the preview returned for it.
+             */
+            version: number;
+        };
+        /** @description In a preview `eligible` will be forwarded; after confirming it was forwarded. */
+        Forwarding: {
+            eligible: components["schemas"]["ForwardItem"][];
+            skipped: components["schemas"]["ForwardItem"][];
+        };
         Identity: {
             department?: string | null;
             display_name: string;
@@ -707,6 +809,52 @@ export interface components {
              */
             version: number;
         };
+        ScreeningDecision: {
+            /** Format: date-time */
+            decided_at: string;
+            decided_by: string;
+            outcome: components["schemas"]["ScreeningOutcome"];
+            /**
+             * Format: int32
+             * @description The campaign's profile version when the decision was made.
+             */
+            profile_version: number;
+            reason?: string | null;
+        };
+        ScreeningForward: {
+            /** Format: date-time */
+            forwarded_at: string;
+            forwarded_by: string;
+        };
+        ScreeningHistory: {
+            /** Format: uuid */
+            application: string;
+            /** @description Newest first. */
+            decisions: components["schemas"]["ScreeningDecision"][];
+            forwarded?: null | components["schemas"]["ScreeningForward"];
+            /**
+             * Format: int32
+             * @description The profile version the application was received under.
+             */
+            received_under: number;
+            /** Format: int32 */
+            screening_version: number;
+            status: components["schemas"]["ApplicationStatus"];
+        };
+        ScreeningInput: {
+            outcome: components["schemas"]["ScreeningOutcome"];
+            /** @description Required to shortlist or reject. Optional for a deferral. */
+            reason?: string | null;
+            /**
+             * Format: int32
+             * @description The `screening_version` the recruiter saw. A newer one gets 409.
+             */
+            version: number;
+        };
+        /** @enum {string} */
+        ScreeningOutcome: "deferred" | "shortlisted" | "rejected";
+        /** @enum {string} */
+        SkipReason: "not_shortlisted" | "already_forwarded" | "incomplete" | "not_found";
         Source: {
             channel: components["schemas"]["Channel"];
             reason: string;
@@ -853,6 +1001,118 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_screening: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScreeningHistory"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScreeningHistory"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1177,6 +1437,134 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    forward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForwardInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Forwarding"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    preview_forwarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForwardPreviewInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Forwarding"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

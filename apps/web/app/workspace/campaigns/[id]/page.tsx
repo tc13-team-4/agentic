@@ -6,6 +6,14 @@ import Link from "next/link";
 import { auditApi, read } from "../../audit/api";
 import { Frame } from "../../audit/frame";
 import { CampaignFailure } from "../failure";
+import {
+  ForwardBar,
+  Screening,
+  ScreeningStatus,
+  SelectCell,
+  SelectHeader,
+} from "../screening";
+import { identity } from "../../../session";
 
 type Document = components["schemas"]["Document"];
 
@@ -62,6 +70,8 @@ export default async function CampaignApplicationsPage({
       )
     : { status: 404 };
   const data = "data" in result ? result.data : null;
+  const me = data ? await identity() : null;
+  const recruiter = typeof me === "object" && me?.role === "recruiter";
   return (
     <Frame>
       <Link
@@ -91,56 +101,61 @@ export default async function CampaignApplicationsPage({
               </EmptyState>
             </div>
           ) : (
-            <div className="campaign-table">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Application</th>
-                    <th scope="col">Profile version</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Received</th>
-                    <th scope="col">Documents</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.applications.map((application) => (
-                    <tr key={application.id}>
-                      <th scope="row">
-                        {application.source_id ?? "Application"}
-                        {application.candidate && (
-                          <span className="campaign-candidate">
-                            {application.candidate}
-                          </span>
-                        )}
-                      </th>
-                      <td>V{application.profile_version}</td>
-                      <td>
-                        Received
-                        {application.incomplete && (
-                          <span className="campaign-flag">Incomplete</span>
-                        )}
-                      </td>
-                      <td>
-                        {received.format(new Date(application.received_at))}
-                      </td>
-                      <td>
-                        {application.documents.length ? (
-                          application.documents.map((document) => (
-                            <DocumentCell
-                              key={document.id}
-                              application={application.id}
-                              document={document}
-                            />
-                          ))
-                        ) : (
-                          <span className="campaign-flag">No documents</span>
-                        )}
-                      </td>
+            <Screening campaign={id} enabled={recruiter}>
+              <ForwardBar />
+              <div className="campaign-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <SelectHeader />
+                      <th scope="col">Application</th>
+                      <th scope="col">Profile version</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Received</th>
+                      <th scope="col">Documents</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {data.applications.map((application) => (
+                      <tr key={application.id}>
+                        <SelectCell application={application} />
+                        <th scope="row">
+                          {application.source_id ?? "Application"}
+                          {application.candidate && (
+                            <span className="campaign-candidate">
+                              {application.candidate}
+                            </span>
+                          )}
+                        </th>
+                        <td>V{application.profile_version}</td>
+                        <td>
+                          <ScreeningStatus application={application} />
+                          {application.incomplete && (
+                            <span className="campaign-flag">Incomplete</span>
+                          )}
+                        </td>
+                        <td>
+                          {received.format(new Date(application.received_at))}
+                        </td>
+                        <td>
+                          {application.documents.length ? (
+                            application.documents.map((document) => (
+                              <DocumentCell
+                                key={document.id}
+                                application={application.id}
+                                document={document}
+                              />
+                            ))
+                          ) : (
+                            <span className="campaign-flag">No documents</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Screening>
           )}
         </>
       )}
