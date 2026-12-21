@@ -9,6 +9,14 @@ import { Frame } from "../../audit/frame";
 import { CampaignFailure } from "../failure";
 import { InquiryCell } from "../inquiry";
 import {
+  ForwardBar,
+  Screening,
+  ScreeningStatus,
+  SelectCell,
+  SelectHeader,
+} from "../screening";
+import { identity } from "../../../session";
+import {
   ApplicationPanel,
   UnavailableApplication,
   shownDocument,
@@ -88,6 +96,8 @@ export default async function CampaignApplicationsPage({
       )
     : null;
   const inquiries = asked && "data" in asked ? asked.data : null;
+  const me = await identity();
+  const recruiter = typeof me === "object" && me?.role === "recruiter";
   const pages = Math.max(1, Math.ceil(total / data.size));
   const filtered =
     state.q !== undefined ||
@@ -182,137 +192,144 @@ export default async function CampaignApplicationsPage({
               </Link>
             </div>
           </form>
-          <div className={"campaign-review" + (open ? " is-open" : "")}>
-            <section className="campaign-results" aria-label="Applications">
-              {!total ? (
-                <div role="status">
-                  <EmptyState title="No matching applications">
-                    {filtered
-                      ? "Change or clear the search and filters."
-                      : "No application is listed here."}
-                  </EmptyState>
-                </div>
-              ) : (
-                <>
-                  <div className="campaign-table">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th scope="col">Application</th>
-                          <th scope="col">Version</th>
-                          <th scope="col">Stage</th>
-                          {!open && <th scope="col">Received</th>}
-                          {!open && <th scope="col">Documents</th>}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {data.applications.map((application) => (
-                          <tr
-                            key={application.id}
-                            aria-current={
-                              application.id === state.open ? "true" : undefined
-                            }
-                          >
-                            <th scope="row">
-                              <Link
-                                href={to({
-                                  open: application.id,
-                                  doc: undefined,
-                                })}
-                              >
-                                {application.source_id ?? "Application"}
-                              </Link>
-                              {application.candidate && (
-                                <span className="campaign-candidate">
-                                  {application.candidate}
-                                </span>
-                              )}
-                            </th>
-                            <td>V{application.profile_version}</td>
-                            <td>
-                              {stage(application.status)}
-                              {open && <Flags application={application} />}
-                            </td>
-                            {!open && (
-                              <td>
-                                {received.format(
-                                  new Date(application.received_at),
-                                )}
-                              </td>
-                            )}
-                            {!open && (
-                              <td>
-                                <span className="campaign-document">
-                                  {application.documents
-                                    .map((d) => d.name)
-                                    .join(", ")}
-                                  <Flags application={application} />
-                                </span>
-                              </td>
-                            )}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+          <Screening campaign={id} enabled={recruiter}>
+            <div className={"campaign-review" + (open ? " is-open" : "")}>
+              <section className="campaign-results" aria-label="Applications">
+                {!total ? (
+                  <div role="status">
+                    <EmptyState title="No matching applications">
+                      {filtered
+                        ? "Change or clear the search and filters."
+                        : "No application is listed here."}
+                    </EmptyState>
                   </div>
-                  <nav className="campaign-pages" aria-label="Pages">
-                    {page > 1 ? (
-                      <Link
-                        className="audit-link"
-                        href={to({ page: page - 1 })}
-                      >
-                        Previous page
-                      </Link>
-                    ) : (
-                      <span />
-                    )}
-                    <span>
-                      Page {page} of {pages} · {total} matching
-                    </span>
-                    {page < pages ? (
-                      <Link
-                        className="audit-link"
-                        href={to({ page: page + 1 })}
-                      >
-                        Next page
-                      </Link>
-                    ) : (
-                      <span />
-                    )}
-                  </nav>
-                </>
-              )}
-            </section>
-            {open &&
-              (selected ? (
-                <ApplicationPanel
-                  application={selected.application}
-                  position={selected.position}
-                  total={total}
-                  document={shownDocument(selected.application, state.doc)}
-                  previous={step(selected.previous, selected.position - 1)}
-                  next={step(selected.next, selected.position + 1)}
-                  close={close}
-                  select={(doc) => to({ doc })}
-                >
-                  {inquiries && (
-                    <InquiryCell
-                      application={selected.application.id}
-                      label={
-                        selected.application.source_id ?? "this application"
-                      }
-                      canAsk={inquiries.can_ask}
-                      inquiries={inquiries.inquiries.filter(
-                        (inquiry) =>
-                          inquiry.application_id === selected.application.id,
+                ) : (
+                  <>
+                    <ForwardBar />
+                    <div className="campaign-table">
+                      <table>
+                        <thead>
+                          <tr>
+                            <SelectHeader />
+                            <th scope="col">Application</th>
+                            <th scope="col">Version</th>
+                            <th scope="col">Stage</th>
+                            {!open && <th scope="col">Received</th>}
+                            {!open && <th scope="col">Documents</th>}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {data.applications.map((application) => (
+                            <tr
+                              key={application.id}
+                              aria-current={
+                                application.id === state.open
+                                  ? "true"
+                                  : undefined
+                              }
+                            >
+                              <SelectCell application={application} />
+                              <th scope="row">
+                                <Link
+                                  href={to({
+                                    open: application.id,
+                                    doc: undefined,
+                                  })}
+                                >
+                                  {application.source_id ?? "Application"}
+                                </Link>
+                                {application.candidate && (
+                                  <span className="campaign-candidate">
+                                    {application.candidate}
+                                  </span>
+                                )}
+                              </th>
+                              <td>V{application.profile_version}</td>
+                              <td>
+                                <ScreeningStatus application={application} />
+                                {open && <Flags application={application} />}
+                              </td>
+                              {!open && (
+                                <td>
+                                  {received.format(
+                                    new Date(application.received_at),
+                                  )}
+                                </td>
+                              )}
+                              {!open && (
+                                <td>
+                                  <span className="campaign-document">
+                                    {application.documents
+                                      .map((d) => d.name)
+                                      .join(", ")}
+                                    <Flags application={application} />
+                                  </span>
+                                </td>
+                              )}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <nav className="campaign-pages" aria-label="Pages">
+                      {page > 1 ? (
+                        <Link
+                          className="audit-link"
+                          href={to({ page: page - 1 })}
+                        >
+                          Previous page
+                        </Link>
+                      ) : (
+                        <span />
                       )}
-                    />
-                  )}
-                </ApplicationPanel>
-              ) : (
-                <UnavailableApplication close={close} />
-              ))}
-          </div>
+                      <span>
+                        Page {page} of {pages} · {total} matching
+                      </span>
+                      {page < pages ? (
+                        <Link
+                          className="audit-link"
+                          href={to({ page: page + 1 })}
+                        >
+                          Next page
+                        </Link>
+                      ) : (
+                        <span />
+                      )}
+                    </nav>
+                  </>
+                )}
+              </section>
+              {open &&
+                (selected ? (
+                  <ApplicationPanel
+                    application={selected.application}
+                    position={selected.position}
+                    total={total}
+                    document={shownDocument(selected.application, state.doc)}
+                    previous={step(selected.previous, selected.position - 1)}
+                    next={step(selected.next, selected.position + 1)}
+                    close={close}
+                    select={(doc) => to({ doc })}
+                  >
+                    {inquiries && (
+                      <InquiryCell
+                        application={selected.application.id}
+                        label={
+                          selected.application.source_id ?? "this application"
+                        }
+                        canAsk={inquiries.can_ask}
+                        inquiries={inquiries.inquiries.filter(
+                          (inquiry) =>
+                            inquiry.application_id === selected.application.id,
+                        )}
+                      />
+                    )}
+                  </ApplicationPanel>
+                ) : (
+                  <UnavailableApplication close={close} />
+                ))}
+            </div>
+          </Screening>
         </>
       )}
     </Frame>

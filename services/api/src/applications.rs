@@ -4,6 +4,7 @@
 pub mod browse;
 pub mod import;
 pub(crate) mod inquiry;
+pub mod screening;
 
 use crate::{
     AppState, Identity, Role,
@@ -59,11 +60,16 @@ pub(crate) struct CampaignApplications {
     applications: Vec<Application>,
 }
 
-#[derive(Clone, Copy, Serialize, sqlx::Type, ToSchema)]
+#[derive(Clone, Copy, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "lowercase")]
 #[sqlx(type_name = "text", rename_all = "lowercase")]
 pub(crate) enum ApplicationStatus {
     Received,
+    Deferred,
+    Shortlisted,
+    Rejected,
+    /// Sent to evaluation. Screening is over.
+    Forwarded,
 }
 
 #[derive(Clone, Serialize, sqlx::FromRow, ToSchema)]
@@ -76,6 +82,10 @@ pub(crate) struct Application {
     /// The profile version it was received under.
     profile_version: i32,
     status: ApplicationStatus,
+    /// Send it back with a screening decision.
+    screening_version: i32,
+    /// The campaign's version at the latest screening decision.
+    screened_under: Option<i32>,
     received_at: DateTime<Utc>,
     incomplete: bool,
     #[sqlx(skip)]
@@ -170,6 +180,8 @@ pub(crate) async fn campaign_applications(
         .ok_or(StatusCode::NOT_FOUND)?;
     let mut applications: Vec<Application> = sqlx::query_as(&format!(
         "select p.id, p.source_id, a.display_name as candidate, p.profile_version, p.status,
+            p.screening_version, (select d.profile_version from doxa.screening_decisions d
+              where d.application_id = p.id order by d.sequence desc limit 1) as screened_under,
             e.occurred_at as received_at, {INCOMPLETE} as incomplete
         from doxa.applications p
         join doxa.audit_events e on e.id = p.event_id
