@@ -64,6 +64,7 @@ export default async function Workspace({
       : undefined;
   return (
     <WorkspaceView
+      viewer={user.id}
       connected={demoEnabled() && !!process.env.DOXA_GUIDE_TOKEN}
       user={{ role, department, display_name }}
       logout={logout}
