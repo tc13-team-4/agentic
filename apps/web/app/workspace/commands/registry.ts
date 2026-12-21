@@ -32,6 +32,12 @@ const sources: Source[] = [
         hint: "Go to your workspace",
         href: "/workspace",
       },
+      {
+        id: "inbox",
+        title: "Inbox",
+        hint: "View pending actions",
+        href: "/workspace?view=inbox",
+      },
     ],
   },
   {

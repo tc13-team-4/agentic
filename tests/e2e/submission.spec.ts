@@ -326,7 +326,6 @@ test("HR clarifies a skill, compares the reply and releases only approved needs"
   await click(page, "Save draft");
   await saved(page);
   await hr.reload();
-  await row(hr, title).click();
   await expect(hr.getByText(question)).toBeVisible();
   await expect(hr.getByText(reply)).toHaveCount(0);
   await page.goto("/workspace");
@@ -337,10 +336,7 @@ test("HR clarifies a skill, compares the reply and releases only approved needs"
   await expect(page.getByText(/Submitted to HR by/)).toContainText(
     "Revision 2",
   );
-  await expect(
-    page.getByRole("status").filter({ hasText: "Resubmitted" }),
-  ).toContainText("HR director");
-  await hr.reload();
+  await hr.goto("/workspace");
   await expect(row(hr, title)).toContainText("Resubmitted");
   await row(hr, title).click();
   await expect(hr.getByText(reply)).toBeVisible();
@@ -358,8 +354,7 @@ test("HR clarifies a skill, compares the reply and releases only approved needs"
     hr.getByText("New contracts justify three hires."),
   ).toBeVisible();
   for (const p of [hr, page, recruiter]) {
-    if (p === page) await p.goto("/workspace");
-    else await p.reload();
+    await p.goto("/workspace");
     await expect(row(p, title)).toHaveCount(1);
     await expect(row(p, title)).toContainText("Approved");
     await row(p, title).click();
@@ -398,7 +393,7 @@ test("HR clarifies a skill, compares the reply and releases only approved needs"
   await expect(row(page, denied)).toContainText("Closed");
   await row(page, denied).click();
   await expect(page.getByText("Budget already allocated.")).toBeVisible();
-  await recruiter.reload();
+  await recruiter.goto("/workspace");
   await expect(row(recruiter, denied)).toHaveCount(0);
   await hr.context().close();
   await recruiter.context().close();

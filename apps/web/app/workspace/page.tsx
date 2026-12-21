@@ -7,6 +7,7 @@ import { identity, demoEnabled, staffingRequests } from "../session";
 import { signOut } from "../actions";
 import { isRole } from "../roles";
 import { ThemeToggle } from "../theme-toggle";
+import { loadRequest } from "./staffing/store";
 import WorkspaceView from "./workspace-view";
 import { loadCommands } from "./commands/load";
 import { canOpenView } from "./view";
@@ -16,10 +17,10 @@ export default async function Workspace({
 }: {
   searchParams: Promise<{
     view?: string | string[];
-    preparation?: string | string[];
+    request?: string | string[];
   }>;
 }) {
-  const { view, preparation } = await searchParams;
+  const { view, request } = await searchParams;
   const user = await identity();
   if (!user) redirect("/?error=expired");
   const logout = (
@@ -63,47 +64,28 @@ export default async function Workspace({
         </div>
       </main>
     );
-  if (preparation !== undefined) {
-    const result =
-      typeof preparation === "string"
-        ? await preparationRequest(preparation)
-        : null;
-    return (
-      <WorkspaceView
-        user={{ role, department, display_name }}
-        logout={logout}
-        commands={role === "candidate" ? undefined : loadCommands}
-      >
-        {result?.data &&
-        (role === "manager" || role === "hr" || role === "recruiter") ? (
-          <Preparation
-            key={String(preparation)}
-            initial={result.data}
-            id={String(preparation)}
-            role={role}
-          />
-        ) : (
-          <div className="work">
-            <h1>Preparation unavailable</h1>
-            <p role="alert">{result?.error ?? "This record is unavailable."}</p>
-            <a href="/workspace" className="quiet">
-              Back to workspace
-            </a>
-          </div>
-        )}
-      </WorkspaceView>
-    );
-  }
-  const requests =
-    role === "manager" || role === "hr" || role === "recruiter"
-      ? await staffingRequests()
+  const selected =
+    (role === "manager" || role === "hr" || role === "recruiter") &&
+    request !== undefined &&
+    !view
+      ? typeof request === "string" && /^[0-9a-f-]{36}$/i.test(request)
+        ? await loadRequest(request)
+        : { error: "This request is not available to your account." }
       : undefined;
+  const requests =
+    view === "inbox" || (selected && role !== "manager")
+      ? undefined
+      : role === "manager" || role === "hr" || role === "recruiter"
+        ? await staffingRequests()
+        : undefined;
   return (
     <WorkspaceView
+      viewer={user.id}
       connected={demoEnabled() && !!process.env.DOXA_GUIDE_TOKEN}
       user={{ role, department, display_name }}
       logout={logout}
       requests={requests}
+      selected={selected}
       commands={role === "candidate" ? undefined : loadCommands}
     />
   );
