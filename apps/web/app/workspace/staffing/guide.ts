@@ -143,6 +143,57 @@ export function applyProposal(
   return { ...r, [field]: p.value };
 }
 
+/** What the manager stated to the workspace assistant. Empty means not stated. */
+export type Facts = Omit<StaffingRequest, "criteria">;
+
+/** Fills untouched fields. `kept` lists where the manager's own entry stays. */
+export function fillStated(
+  r: StaffingRequest,
+  blank: StaffingRequest,
+  facts: Facts,
+) {
+  const next = { ...r };
+  const kept: Proposal[] = [];
+  for (const field of [
+    "jobTitle",
+    "department",
+    "justification",
+    "targetDate",
+  ] as const) {
+    const value = facts[field];
+    if (!value || key(value) === key(r[field])) continue;
+    if (key(r[field]) === key(blank[field])) next[field] = value;
+    else kept.push({ field, value });
+  }
+  const [row] = r.vacancies;
+  // One row that the facts complete, such as a count whose location came later.
+  const open =
+    r.vacancies.length === 1 &&
+    facts.vacancies.some(
+      ({ location, count }) =>
+        (!row.location.trim() || key(row.location) === key(location)) &&
+        (!row.count ||
+          row.count === count ||
+          (!row.location.trim() && row.count === "1")),
+    );
+  if (open) next.vacancies = facts.vacancies;
+  else
+    for (const value of facts.vacancies)
+      if (value.location && value.count) {
+        const p: Proposal = { field: "vacancies", value };
+        if (previous(r, p) !== value.count) kept.push(p);
+      }
+  for (const field of ["responsibilities", ...categories] as const)
+    for (const value of facts[field]) {
+      const current = previous(r, { field, value });
+      if (current && (field === "responsibilities" || current === field))
+        continue;
+      if (!current && !r[field].length) next[field] = [...next[field], value];
+      else kept.push({ field, value });
+    }
+  return { next, kept };
+}
+
 export function focusSkill(r: StaffingRequest) {
   return uncovered(r)[0] ?? r.essential[0] ?? r.preferred[0];
 }

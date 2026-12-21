@@ -167,6 +167,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/staffing-requests/{id}/launch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Records the approved channels used and puts the version in use. The first
+         *     launch opens the campaign. Doxa does not contact any channel.
+         */
+        post: operations["launch_campaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/staffing-requests/{id}/launch/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records HR's only decision on this version. A return reopens the named parts. */
+        post: operations["review_launch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/staffing-requests/{id}/launch/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopens the caller's own part of a decided version. The decision stays with
+         *     that version, and the edited work needs its own approval.
+         */
+        post: operations["revise_launch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/staffing-requests/{id}/preparation": {
         parameters: {
             query?: never;
@@ -291,6 +348,17 @@ export interface components {
         };
         /** @enum {string} */
         AuditProfile: "versioned" | "not_created" | "not_applicable" | "not_recorded";
+        Campaign: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @description The approved version in use. It can be older than the latest version.
+             */
+            profile_version: number;
+            reference: string;
+            title: string;
+        };
         /** @description A campaign and the days, in Algiers time, of its first and last recorded events. */
         CampaignActivity: {
             /**
@@ -328,11 +396,16 @@ export interface components {
             viewer: string;
         };
         /** @enum {string} */
-        InboxAction: "review" | "clarify" | "posting" | "rubric";
+        InboxAction: "review" | "clarify" | "posting" | "rubric" | "launch" | "activate";
         InboxItem: {
             action: components["schemas"]["InboxAction"];
             department: string;
             job_title: string;
+            /**
+             * Format: int32
+             * @description Set once a launch version exists. A reopened part starts from it.
+             */
+            launch_version?: number | null;
             reminder: boolean;
             /** Format: uuid */
             request_id: string;
@@ -349,8 +422,75 @@ export interface components {
             /** @description Dotted form path, for example `vacancies.0.count`. */
             path: string;
         };
+        LaunchDecision: {
+            /** Format: date-time */
+            at: string;
+            author: string;
+            outcome: components["schemas"]["LaunchOutcome"];
+            /** @description Working copies that a return reopened. */
+            parts: components["schemas"]["Part"][];
+            reason: string;
+        };
+        LaunchInput: {
+            /** @description Approved channels the recruiter used outside Doxa. */
+            channels: components["schemas"]["Channel"][];
+            /** Format: int32 */
+            revision: number;
+        };
+        /** @enum {string} */
+        LaunchOutcome: "approved" | "returned";
+        LaunchReceipt: {
+            /** Format: date-time */
+            at: string;
+            author: string;
+            /** @description Recorded by the recruiter. Omitted for readers who cannot open the strategy. */
+            channels?: components["schemas"]["Channel"][] | null;
+        };
+        LaunchReviewInput: {
+            outcome: components["schemas"]["LaunchOutcome"];
+            /** @description Parts to reopen. Required for a return and empty for an approval. */
+            parts?: components["schemas"]["Part"][];
+            reason: string;
+            /** Format: int32 */
+            revision: number;
+        };
+        LaunchRevision: {
+            /** Format: date-time */
+            at: string;
+            author: string;
+            part: components["schemas"]["Part"];
+            reason: string;
+        };
+        LaunchRevisionInput: {
+            reason: string;
+            /** Format: int32 */
+            revision: number;
+        };
+        /** @enum {string} */
+        LaunchStage: "review" | "returned" | "revising" | "approved" | "active";
+        /** @description One submitted version. Contents are limited to their author and HR. */
+        LaunchVersion: {
+            decision?: null | components["schemas"]["LaunchDecision"];
+            launch?: null | components["schemas"]["LaunchReceipt"];
+            posting?: null | components["schemas"]["Posting"];
+            posting_author: string;
+            /** Format: date-time */
+            posting_submitted_at: string;
+            /** Format: int32 */
+            revision: number;
+            /** @description Why the authors reopened this version after HR decided. */
+            revisions: components["schemas"]["LaunchRevision"][];
+            rubric?: components["schemas"]["Criterion"][] | null;
+            rubric_author: string;
+            /** Format: date-time */
+            rubric_submitted_at: string;
+            /** Format: date-time */
+            submitted_at: string;
+        };
         /** @enum {string} */
         Method: "Interview" | "Role-play" | "Case study" | "Work sample" | "Technical test";
+        /** @enum {string} */
+        Part: "posting" | "rubric";
         Posting: {
             channels: components["schemas"]["Source"][];
             description: string;
@@ -365,6 +505,7 @@ export interface components {
         };
         Preparation: {
             approved: components["schemas"]["StaffingContent"];
+            campaign?: null | components["schemas"]["Campaign"];
             manager: string;
             posting?: null | components["schemas"]["Posting"];
             posting_submitted: boolean;
@@ -376,9 +517,23 @@ export interface components {
             rubric_submitted: boolean;
             /** Format: int32 */
             rubric_version: number;
+            stage?: null | components["schemas"]["LaunchStage"];
+            /** @description Submitted versions, newest first. */
+            versions: components["schemas"]["LaunchVersion"][];
         };
         /** @description Only activity dates cross the preparation boundary. Working content stays private. */
         PreparationActivity: {
+            campaign_reference?: string | null;
+            /**
+             * Format: int32
+             * @description The approved version the campaign uses.
+             */
+            campaign_version?: number | null;
+            /** Format: date-time */
+            launch_changed_at?: string | null;
+            launch_stage?: null | components["schemas"]["LaunchStage"];
+            /** Format: int32 */
+            launch_version?: number | null;
             /** Format: date-time */
             posting_submitted_at?: string | null;
             /** Format: date-time */
@@ -1011,6 +1166,197 @@ export interface operations {
                 content?: never;
             };
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    launch_campaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LaunchInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preparation"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidStaffing"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    review_launch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LaunchReviewInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preparation"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revise_launch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LaunchRevisionInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preparation"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

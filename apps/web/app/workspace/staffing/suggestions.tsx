@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext } from "react";
 import { useFormContext } from "react-hook-form";
 import { type StaffingRequest } from "./schema";
 import {
@@ -11,7 +11,7 @@ import {
   previous,
   proposalTarget,
 } from "./guide";
-type Batch = { base: StaffingRequest; items: Proposal[] };
+export type Batch = { base: StaffingRequest; items: Proposal[] };
 const Proposals = createContext<{
   batch: Batch | null;
   setBatch: (batch: Batch | null) => void;
@@ -19,12 +19,15 @@ const Proposals = createContext<{
 } | null>(null);
 export function ProposalProvider({
   r,
+  batch,
+  setBatch,
   children,
 }: {
   r: StaffingRequest;
+  batch: Batch | null;
+  setBatch: (batch: Batch | null) => void;
   children: React.ReactNode;
 }) {
-  const [batch, setBatch] = useState<Batch | null>(null);
   return (
     <Proposals.Provider value={{ r, batch, setBatch }}>
       {children}

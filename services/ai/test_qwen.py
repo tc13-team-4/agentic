@@ -85,6 +85,9 @@ def test_safe_failure(
     assert attempts == (2 if status == 503 else 1)
 
 
+FENCED = '```json\n{"number":7}\n```'
+
+
 def test_request_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("QWEN_TIMEOUT_SECONDS", "0.02")
 
@@ -108,6 +111,8 @@ def test_request_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
         '{"number":1,"number":7}',
         '{"number":7,"write":true}',
         "oops",
+        FENCED,
+        "Here it is:\n" + FENCED,
     ],
 )
 def test_validate_proposal(
@@ -140,7 +145,7 @@ def test_validate_proposal(
 
     monkeypatch.setattr(httpx.AsyncClient, "send", send)
     result = Qwen.from_env().structured(messages, Preview, mode=mode)
-    if raw == '{"number":7}':
+    if raw == '{"number":7}' or (mode == "prompt" and raw == FENCED):
         assert asyncio.run(result) == Preview(number=7)
     else:
         with pytest.raises(ProviderError):
