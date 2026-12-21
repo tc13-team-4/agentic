@@ -43,7 +43,9 @@ test("an unavailable review link never opens another request", async ({
     page.getByRole("heading", { name: "Approval center" }),
   ).toBeVisible();
   await page.goto("/workspace?request=" + crypto.randomUUID());
-  await expect(page.getByRole("alert")).toContainText("not available");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "not available",
+  );
   await page.getByRole("link", { name: "Back to requests" }).click();
   await expect(
     page.getByRole("heading", { name: "Approval center" }),
