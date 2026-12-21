@@ -50,12 +50,24 @@ class World {
       updated_at: "2026-12-20T10:00:00Z",
       content: this.content,
       submission: null,
+      history: [],
+      reply: null,
     };
   }
   summary() {
-    const { content, version: _, ...rest } = this.record();
-    const { jobTitle, department } = content as typeof draft;
-    return { ...rest, job_title: jobTitle, department };
+    const { id, status, updated_at, submission } = this.record();
+    const { jobTitle, department, vacancies, targetDate } = this
+      .content as typeof draft;
+    return {
+      id,
+      status,
+      updated_at,
+      submission,
+      job_title: jobTitle,
+      department,
+      vacancies,
+      target_date: targetDate,
+    };
   }
   answer(reply: Record<string, unknown>) {
     this.reply = { choices: [], links: [], blocks: [], ...reply };
