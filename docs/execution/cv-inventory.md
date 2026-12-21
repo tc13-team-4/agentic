@@ -53,6 +53,28 @@ CV-0001,synthetic-role,1
 
 `opening` is a lowercase slug and `profile_version` is a whole number from 1. Each source has one assignment. The scan reports mapped IDs with no document, documents with no mapping, sources assigned more than once and the line numbers of invalid entries. It does not check that an opening exists.
 
+### Demo assignment
+
+The supplied archive is split between two synthetic openings, all under profile version 1:
+
+| Sources | Opening |
+|---|---|
+| CV-0001 to CV-0350 | `data-analyst` |
+| CV-0351 to CV-0400 | `account-manager` |
+
+The split is by number only and says nothing about each CV's content. Recreate the private file from the repository root:
+
+```sh
+mkdir -p private/cv-inventory
+{ echo source_id,opening,profile_version
+  for i in $(seq 1 400); do
+    [ "$i" -le 350 ] && opening=data-analyst || opening=account-manager
+    printf 'CV-%04d,%s,1\n' "$i" "$opening"
+  done; } > private/cv-inventory/mapping.csv
+```
+
+A scan of the supplied archive with this mapping reports 400 mapped sources, no unmapped documents, no duplicates and no invalid lines. A repeated scan exits with 0 and leaves the manifest unchanged.
+
 ## Reading the outputs in B05
 
 1. Run the inventory and continue only on exit code 0, or on 1 after reviewing the reported problems. Never import from `manifest.pending.json`.

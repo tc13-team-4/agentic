@@ -89,6 +89,7 @@ impl Fixture {
         }
         Self {
             state: AppState {
+                inbox_delay_minutes: 1440,
                 db,
                 http: reqwest::Client::new(),
                 auth_url: auth_server().await,

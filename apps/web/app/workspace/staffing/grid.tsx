@@ -200,7 +200,7 @@ function Editor({
   );
 }
 
-export function Grid() {
+export function Grid({ finalizing = false }: { finalizing?: boolean } = {}) {
   const { control, setValue } = useFormContext<StaffingRequest>();
   const r = useWatch({ control }) as StaffingRequest;
   const [index, setIndex] = useState<number | null>(null);
@@ -213,8 +213,8 @@ export function Grid() {
   return (
     <div className="space-y-5">
       <p className="text-sm">
-        Use the same criteria and scoring guidance for every applicant. Finalize
-        the grid after HR approval.
+        Use the same criteria and scoring guidance for every applicant.{" "}
+        {!finalizing && "Finalize the grid after HR approval."}
       </p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <strong className="text-sm font-medium">
@@ -231,7 +231,7 @@ export function Grid() {
           Add criterion
         </button>
       </div>
-      <Suggestions field="criteria" />
+      {!finalizing && <Suggestions field="criteria" />}
       <Criteria rows={r.criteria} edit={setIndex} />
       {gaps.length > 0 && (
         <ul className="notice">

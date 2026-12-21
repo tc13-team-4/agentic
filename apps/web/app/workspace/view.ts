@@ -7,7 +7,10 @@ export function canRequestStaff(user: Identity) {
 }
 
 // Each view named in the address repeats its own access check on the server.
-const views = new Map([[requestView, canRequestStaff]]);
+const views = new Map([
+  [requestView, canRequestStaff],
+  ["inbox", (user: Identity) => user.role !== "candidate"],
+]);
 
 export function canOpenView(user: Identity, view: string | string[]) {
   return typeof view === "string" && Boolean(views.get(view)?.(user));

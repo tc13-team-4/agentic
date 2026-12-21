@@ -12,6 +12,7 @@ export async function Frame({ children }: { children: React.ReactNode }) {
   const { role, department, display_name } = user;
   return (
     <WorkspaceView
+      viewer={user.id}
       user={{ role, department, display_name }}
       assistant={assistantOwner(user)}
       commands={role === "candidate" ? undefined : loadCommands}
