@@ -1,73 +1,43 @@
 "use client";
+import "./staffing.css";
 
+import { ProposalProvider } from "./suggestions";
+import { Assistant } from "./assistant";
+import { MessagesSquare } from "lucide-react";
 import { EmptyState } from "@doxa/ui";
-import { Plus, ArrowLeft, ArrowRight, Eye, Check } from "lucide-react";
+import {
+  Plus,
+  ArrowLeft,
+  ArrowRight,
+  Eye,
+  Check,
+  CircleDashed,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { FormProvider, useForm } from "react-hook-form";
+import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { roles } from "../../roles";
 import { emptyLocation, requestSchema, type StaffingRequest } from "./schema";
-import { steps } from "./steps";
+import { steps, checklist } from "./steps";
 import { Review } from "./review";
 
 const labels = [...steps.map((step) => step.title), "Review"];
 
-function Progress({ step }: { step: number }) {
-  return (
-    <ol
-      aria-label="Request progress"
-      className="my-5 flex items-center max-[970px]:gap-1.5 min-[970px]:my-8 text-sm font-medium"
-    >
-      {labels.map((label, index) => (
-        <li
-          key={label}
-          aria-current={index === step ? "step" : undefined}
-          className={
-            "flex items-center gap-2 whitespace-nowrap not-last:flex-1 max-[970px]:flex-1 max-[970px]:h-1 max-[970px]:rounded-full " +
-            (index <= step
-              ? "text-(--accent) max-[970px]:bg-(--accent)"
-              : "text-(--muted) max-[970px]:bg-(--line)")
-          }
-        >
-          <span
-            className={
-              "max-[970px]:hidden grid size-6 shrink-0 place-items-center rounded-full text-xs " +
-              (index === step
-                ? "bg-(--accent) text-white"
-                : index < step
-                  ? "bg-indigo-50"
-                  : "border border-[#d4d4dd]")
-            }
-          >
-            {index < step ? <Check size={14} strokeWidth={2.5} /> : index + 1}
-          </span>
-          <span className="sr-only min-[970px]:not-sr-only">{label}</span>
-          {index < labels.length - 1 && (
-            <span
-              className={
-                "max-[970px]:hidden mr-2 h-px flex-1 min-[970px]:mx-3 " +
-                (index < step ? "bg-indigo-300" : "bg-(--line)")
-              }
-            />
-          )}
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 export default function Requests({
+  connected,
   department,
   open,
   setOpen,
 }: {
+  connected: boolean;
   department: string;
   open: boolean;
   setOpen: (value: boolean) => void;
 }) {
+  const [chat, setChat] = useState(false);
   const [step, setStep] = useState(0);
   const [editing, setEditing] = useState(false);
-  const [preview, setPreview] = useState<StaffingRequest | null>(null);
+
   const heading = useRef<HTMLHeadingElement>(null);
   const { title, empty, note } = roles.manager;
   const form = useForm<StaffingRequest>({
@@ -78,12 +48,14 @@ export default function Requests({
       justification: "",
       targetDate: "",
       vacancies: [emptyLocation],
-      responsibilities: "",
-      essential: "",
-      preferred: "",
-      trainable: "",
+      responsibilities: [],
+      essential: [],
+      criteria: [],
+      preferred: [],
+      trainable: [],
     },
   });
+  const request = useWatch({ control: form.control }) as StaffingRequest;
   useEffect(() => {
     if (open) {
       heading.current?.focus({ preventScroll: true });
@@ -122,100 +94,118 @@ export default function Requests({
     );
 
   const current = steps[step];
-  const reviewing = preview !== null;
-  const showReview = editing || step === steps.length - 1;
-  function back() {
-    setPreview(null);
-    setEditing(false);
-    if (step === 0) setOpen(false);
-    else setStep(step - 1);
+  const grid = current?.id === "grid";
+  const gaps = checklist(request).map((check) => check.messages);
+  function go(index: number, edit = false) {
+    setStep(index);
+    setEditing(edit);
   }
   return (
-    <div className="request mx-auto max-w-[800px] px-5 py-6 sm:px-10 sm:py-10">
-      <div className="flex items-center justify-between gap-2">
-        <h1>New staffing request</h1>
-        <span className="inline-flex items-center gap-1.5 rounded-md bg-indigo-50 px-2 py-1 text-xs font-medium text-(--accent)">
-          <Eye size={15} />
-          Preview
-        </span>
-      </div>
-      <Progress step={step} />
-      <h2
-        ref={heading}
-        tabIndex={-1}
-        className="flex items-center justify-between focus:outline-none"
-      >
-        {reviewing ? "Review request" : current.title}
-        <span className="text-xs font-normal tracking-normal text-(--muted) min-[970px]:sr-only">
-          Step {step + 1} of {labels.length}
-        </span>
-      </h2>
-      <p className="mt-1 mb-6 text-sm">
-        {reviewing
-          ? "Nothing has been saved or sent to HR."
-          : current.description}
-      </p>
-      <FormProvider {...form}>
-        <form
-          noValidate
-          onChange={() => {
-            if (
-              !reviewing &&
-              current.fields.some((name) => form.getFieldState(name).invalid)
-            )
-              void form.trigger(current.fields);
-          }}
-          onSubmit={async (event) => {
-            event.preventDefault();
-            if (reviewing) return;
-            if (showReview) {
-              await form.handleSubmit((values) => {
-                setPreview(values);
-                setStep(steps.length);
-                setEditing(false);
-              })();
-            } else if (
-              await form.trigger(current.fields, { shouldFocus: true })
-            ) {
-              setStep(step + 1);
-            }
-          }}
-          className="grid gap-5 sm:gap-6"
-        >
-          {reviewing ? (
-            <Review
-              request={preview}
-              edit={(index) => {
-                setPreview(null);
-                setStep(index);
-                setEditing(true);
-              }}
-            />
-          ) : (
-            <current.Content />
-          )}
-          <div className="mt-1 flex items-center justify-between border-t border-(--line) pt-5">
-            <button
-              type="button"
-              className="flex min-h-10 items-center gap-2 text-sm font-medium text-(--muted) hover:text-(--ink)"
-              onClick={back}
-            >
-              <ArrowLeft size={16} />
-              Back
-            </button>
-            {!reviewing && (
-              <button className="request-action">
-                {editing
-                  ? "Return to review"
-                  : step === steps.length - 1
-                    ? "Review request"
-                    : "Continue"}
-                <ArrowRight size={16} />
+    <FormProvider {...form}>
+      <ProposalProvider r={request}>
+        <div className="request-shell">
+          <div className="request mx-auto max-w-[800px] px-5 py-6 sm:px-9 sm:py-8">
+            <div className="flex items-center justify-between gap-3">
+              <h1>New staffing request</h1>
+              <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-1 text-xs font-medium text-(--accent)">
+                <Eye size={14} />
+                Preview
+              </span>
+            </div>
+            <div className="request-steps">
+              {labels.map((label, i) => {
+                const complete = gaps[i]?.length === 0;
+                return (
+                  <button
+                    key={label}
+                    aria-label={label}
+                    aria-current={i === step ? "step" : undefined}
+                    onClick={() => go(i)}
+                  >
+                    {complete ? (
+                      <Check size={16} />
+                    ) : i < step && gaps[i]?.length ? (
+                      <CircleDashed size={16} />
+                    ) : (
+                      <span>{i + 1}</span>
+                    )}
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mb-5 flex items-center justify-between gap-2">
+              <h2 ref={heading} tabIndex={-1} className="focus:outline-none">
+                {current?.title ?? "Review request"}
+              </h2>
+              <button
+                className="secondary"
+                aria-expanded={chat}
+                onClick={() => setChat(!chat)}
+              >
+                <MessagesSquare size={16} color="var(--accent)" />
+                {chat ? "Hide chat" : grid ? "Build with Doxa" : "Ask Doxa"}
               </button>
-            )}
+            </div>
+            <form
+              noValidate
+              className="grid gap-5"
+              onChange={() => {
+                if (
+                  current?.fields.some(
+                    (name) => form.getFieldState(name).invalid,
+                  )
+                )
+                  void form.trigger(current.fields);
+              }}
+              onSubmit={async (event) => {
+                event.preventDefault();
+                if (
+                  current &&
+                  (grid ||
+                    editing ||
+                    (await form.trigger(current.fields, { shouldFocus: true })))
+                )
+                  go(editing ? steps.length : step + 1);
+              }}
+            >
+              {current ? (
+                <current.Content />
+              ) : (
+                <Review request={request} edit={(i) => go(i, true)} />
+              )}
+              <div className="flex items-center justify-between border-t border-(--line) pt-4">
+                <button
+                  type="button"
+                  className="quiet"
+                  onClick={() => (step ? go(step - 1) : setOpen(false))}
+                >
+                  <ArrowLeft size={16} />
+                  Back
+                </button>
+                {current && (
+                  <button className="request-action">
+                    {editing
+                      ? "Return to review"
+                      : grid
+                        ? "Review request"
+                        : "Continue"}
+                    <ArrowRight size={16} />
+                  </button>
+                )}
+              </div>
+            </form>
           </div>
-        </form>
-      </FormProvider>
-    </div>
+          <Assistant
+            connected={connected}
+            r={request}
+            visible={chat}
+            step={step}
+            go={go}
+            close={() => setChat(false)}
+          />
+        </div>
+      </ProposalProvider>
+    </FormProvider>
   );
 }

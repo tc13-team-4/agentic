@@ -398,6 +398,8 @@ The checks below summarize the published acceptance criteria. Each GitHub issue 
 
 #### F03
 
+The [guided staffing decision](../adr/0001-guided-staffing-preview.md) permits preliminary evaluation suggestions in the request. The manager retains final control after approval.
+
 **Write the posting and rubric manually** · Backlog 07
 
 - [ ] Show approved duties, qualifications, location, terms and documents. Store the recruiter’s chosen channels and reasons.

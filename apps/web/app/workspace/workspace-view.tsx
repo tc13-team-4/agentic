@@ -10,10 +10,12 @@ import Requests from "./staffing/requests";
 export default function WorkspaceView({
   user,
   logout,
+  connected = false,
   home = "/workspace",
 }: {
   user: Omit<components["schemas"]["Identity"], "id">;
   logout?: React.ReactNode;
+  connected?: boolean;
   home?: string;
 }) {
   const { label, title, Icon, empty, note } = roles[user.role];
@@ -68,6 +70,7 @@ export default function WorkspaceView({
         </div>
         {user.role === "manager" ? (
           <Requests
+            connected={connected}
             open={requestOpen}
             setOpen={setRequestOpen}
             department={user.department ?? ""}
