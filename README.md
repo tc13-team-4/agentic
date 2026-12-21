@@ -44,6 +44,7 @@ For independent starts, export `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` for
 
 - Run `pnpm generate` after API changes. Commit the generated TypeScript contract with the API. Run `pnpm lint` and `pnpm build`.
 - In `services/api`, run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`.
+  With the migrations applied, `DATABASE_URL=… cargo test -- --ignored` checks the audit rules in a transaction it never commits.
 - In `services/ai`, run `uv sync --locked`, `uv run ruff check`, `uv run ruff format --check`, `uv run mypy .` and `uv run python -m pytest`.
 - With the seeded demo running, install Chromium using `pnpm exec playwright install chromium` and run `pnpm e2e`. To include the demo-disabled test, build the web app, start a second instance with `node --env-file=.env scripts/dev.mjs --non-demo`, then run `NON_DEMO_URL=http://localhost:3010 pnpm e2e`. CI runs both modes against isolated local services.
 

@@ -1,3 +1,5 @@
+mod audit;
+
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -119,7 +121,7 @@ impl Modify for AuthScheme {
 }
 
 #[derive(OpenApi)]
-#[openapi(paths(me, account), components(schemas(Identity, Role)), modifiers(&AuthScheme), security(("bearer" = [])))]
+#[openapi(paths(me, account, audit::events, audit::event, audit::filters), components(schemas(Identity, Role)), modifiers(&AuthScheme), security(("bearer" = [])))]
 struct Contract;
 
 async fn health(State(state): State<AppState>) -> StatusCode {
@@ -135,6 +137,7 @@ fn app(state: AppState) -> Router {
         .route("/openapi.json", get(|| async { Json(Contract::openapi()) }))
         .route("/v1/me", get(me))
         .route("/v1/accounts/{id}", get(account))
+        .merge(audit::routes())
         .with_state(state)
 }
 
