@@ -15,6 +15,7 @@ import {
 } from "./store";
 
 import { History, Time, fields, type Field } from "./history";
+import { nextStep } from "./tracker";
 import { vacancyTotal } from "./schema";
 
 export const offline = "Doxa is unavailable. Try again shortly.";
@@ -41,10 +42,12 @@ const next = {
 };
 export function RecordList({
   records,
+  manager,
   disabled,
   open,
 }: {
   records: StaffingSummary[];
+  manager?: boolean;
   disabled?: (record: StaffingSummary) => boolean;
   open: (id: string) => void;
 }) {
@@ -68,7 +71,13 @@ export function RecordList({
             </span>
             <span>
               {r.vacancies
-                .map((v) => v.location)
+                .map((v) =>
+                  manager
+                    ? (v.location.trim() || "Location pending") +
+                      " × " +
+                      (v.count || "—")
+                    : v.location,
+                )
                 .filter(Boolean)
                 .join(", ") || "Location pending"}
               <small>
@@ -80,14 +89,20 @@ export function RecordList({
             <span>
               {r.submission ? "Revision " + r.submission.revision : "Saved"}
               <small>
+                {manager && r.submission && "Submitted "}
                 <Time value={r.submission?.submitted_at ?? r.updated_at} />
               </small>
+              {manager && r.submission && r.status !== "submitted" && (
+                <small>
+                  Updated <Time value={r.updated_at} />
+                </small>
+              )}
             </span>
             <span>
               <strong className="font-medium" data-state={r.status}>
                 {status(r)}
               </strong>
-              <small>{next[r.status]}</small>
+              <small>{manager ? nextStep(r) : next[r.status]}</small>
             </span>
             <ChevronRight size={16} />
           </button>
@@ -99,10 +114,12 @@ export function RecordList({
 type Choice = { action: "approve" | "deny" | "clarify"; field?: Field };
 export function RecordView({
   record,
+  manager,
   close,
   update,
 }: {
   record: StaffingRecord;
+  manager?: boolean;
   close: () => void;
   update?: (r: StaffingRecord) => void;
 }) {
@@ -136,6 +153,7 @@ export function RecordView({
           : (result.error ?? offline),
       );
     dialog.current?.close();
+    setMessage("");
     update?.(result.record);
     window.scrollTo(0, 0);
   }
@@ -176,7 +194,9 @@ export function RecordView({
         className="my-4 flex flex-wrap items-center gap-2 border-y border-(--line) py-3 text-sm"
       >
         <strong data-state={record.status}>{status(record)}</strong>
-        <span className="mr-auto">{next[record.status]}</span>
+        <span className="mr-auto">
+          {manager ? nextStep(record) : next[record.status]}
+        </span>
         {active && (
           <div className="flex gap-2 max-sm:w-full max-sm:[&>button]:flex-1">
             <button
@@ -196,9 +216,19 @@ export function RecordView({
           </div>
         )}
       </div>
-      {record.history.map((e) => (
-        <History key={e.revision} entry={e} />
-      ))}
+      <section aria-label="Progress">
+        {manager && record.history.length > 0 && (
+          <h2 className="mt-6 font-semibold">Request history</h2>
+        )}
+        {manager && record.status === "approved" && record.submission && (
+          <p className="mt-2 text-sm">
+            Sent to recruiter · Revision {record.submission.revision}
+          </p>
+        )}
+        {record.history.map((e) => (
+          <History key={e.revision} entry={e} />
+        ))}
+      </section>
       <Review
         request={record.content}
         ask={
