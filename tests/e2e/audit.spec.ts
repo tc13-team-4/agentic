@@ -1,0 +1,165 @@
+import { test, expect, type Page } from "@playwright/test";
+import pg from "pg";
+
+// Records come from supabase/seed-audit.sql. Tests in this file share one worker,
+// so the revocation test cannot affect the others.
+const base = process.env.API_URL ?? "http://127.0.0.1:8080";
+const campaign = "0a0d1700-0000-4000-8000-000000000001";
+const restricted = "0a0d1700-0000-4000-8000-000000000002";
+
+async function signIn(page: Page, role: string) {
+  await page.goto("/");
+  await page.getByRole("button", { name: role }).click();
+  await expect(page).toHaveURL(/\/workspace$/);
+  const cookies = await page.context().cookies();
+  const token = cookies.find(({ name }) => name === "doxa-session")!.value;
+  return { Authorization: "Bearer " + token };
+}
+
+const events = (page: Page) =>
+  page.getByRole("list", { name: "Recorded events" }).getByRole("listitem");
+
+test("HR filters recorded events and opens their historical sources", async ({
+  page,
+}) => {
+  await signIn(page, "HR director");
+  await page.getByRole("link", { name: "Audit timeline" }).click();
+  await expect(events(page)).not.toHaveCount(0);
+  await expect(page.getByText("Finance Controller")).toHaveCount(0);
+  await page.getByLabel("Campaign").selectOption(campaign);
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(events(page)).toHaveCount(10);
+  await expect(
+    events(page).filter({ hasText: "Staffing request submitted" }),
+  ).toContainText("Profile not yet created");
+  const declined = events(page).filter({ hasText: "Application declined" });
+  await expect(declined).toContainText("Author not recorded");
+  await expect(declined).toContainText("Job profile: Not recorded");
+  await expect(declined).toContainText("No reason recorded");
+
+  await page.getByLabel("Author").selectOption({ label: "Samira" });
+  await page
+    .getByLabel("Event", { exact: true })
+    .selectOption("profile.approved");
+  await page.getByLabel("Record", { exact: true }).fill("data analyst");
+  await page.getByLabel("From", { exact: true }).fill("2026-07-02");
+  await page.getByLabel("To", { exact: true }).fill("2026-07-02");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(events(page)).toHaveCount(1);
+  await expect(events(page)).toContainText("Job profile: V2");
+  await expect(page.getByLabel("Author")).toHaveValue(/.+/);
+
+  await page.getByRole("link", { name: "Profile approved" }).click();
+  await expect(page.getByRole("definition").first()).toContainText(
+    "2 Jul 2026",
+  );
+  await expect(page.getByText("SQL is now trainable")).toBeVisible();
+  // The source of V2 is the original V1 approval, never the current profile.
+  await page.getByRole("link", { name: /^Profile approved, 28 May/ }).click();
+  await expect(page.getByText("V1", { exact: true })).toBeVisible();
+  await expect(page.getByText("V2", { exact: true })).toHaveCount(0);
+  await page.getByRole("link", { name: /^Staffing request approved/ }).click();
+  await expect(page.getByText("Profile not yet created")).toBeVisible();
+  await page.getByRole("link", { name: "All events for this record" }).click();
+  await expect(events(page)).toHaveCount(2);
+
+  await page.getByLabel("From", { exact: true }).fill("2027-01-01");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(
+    page.getByRole("heading", { name: "No matching events" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Clear" }).click();
+  await expect(page.getByLabel("From", { exact: true })).toHaveValue("");
+  await expect(events(page)).not.toHaveCount(0);
+});
+
+test("the audit timeline denies edits, other campaigns and other roles", async ({
+  page,
+}) => {
+  const hr = await signIn(page, "HR director");
+  const url = base + "/v1/audit/events";
+  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+    const edit = await page.request.fetch(url + "/-2", { method, headers: hr });
+    expect(edit.status()).toBe(405);
+  }
+  const other = await page.request.get(`${url}?campaign=${restricted}`, {
+    headers: hr,
+  });
+  expect(other.status()).toBe(403);
+  expect((await page.request.get(url + "/-11", { headers: hr })).status()).toBe(
+    404,
+  );
+  await page.goto("/workspace/audit/-11");
+  await expect(
+    page.getByRole("heading", { name: "Event not available" }),
+  ).toBeVisible();
+  await expect(page.getByText("Finance Controller")).toHaveCount(0);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByLabel("Email address")).toBeVisible();
+
+  const recruiter = await signIn(page, "Recruiter");
+  await expect(page.getByRole("link", { name: "Audit timeline" })).toHaveCount(
+    0,
+  );
+  expect((await page.request.get(url, { headers: recruiter })).status()).toBe(
+    403,
+  );
+  await page.goto("/workspace/audit");
+  await expect(
+    page.getByRole("heading", { name: "No access to this audit log" }),
+  ).toBeVisible();
+  await expect(events(page)).toHaveCount(0);
+});
+
+test("revoking access hides a campaign on the next read", async ({ page }) => {
+  await signIn(page, "HR director");
+  await page.goto("/workspace/audit/-4");
+  await expect(page.getByText("Application DA-017")).toBeVisible();
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  const { rows } = await db.query(
+    `update doxa.audit_access g set revoked_at = now() from auth.users u
+    where u.id = g.account_id and u.email = 'hr@demo.doxa.test'
+      and g.campaign_id = $1 and g.revoked_at is null returning g.id`,
+    [campaign],
+  );
+  try {
+    expect(rows).toHaveLength(1);
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { name: "Event not available" }),
+    ).toBeVisible();
+    await expect(page.getByText("Application DA-017")).toHaveCount(0);
+    await page.goto("/workspace/audit?campaign=" + campaign);
+    await expect(
+      page.getByRole("heading", { name: "No access to this audit log" }),
+    ).toBeVisible();
+    await page.goto("/workspace/audit");
+    await expect(
+      events(page).filter({ hasText: "No campaign yet" }),
+    ).not.toHaveCount(0);
+    await expect(events(page).filter({ hasText: "Data Analyst" })).toHaveCount(
+      0,
+    );
+  } finally {
+    await db.query(
+      "update doxa.audit_access set revoked_at = null where id = any($1)",
+      [rows.map(({ id }) => id)],
+    );
+    await db.end();
+  }
+});
+
+test("the timeline stays usable on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 760 });
+  await signIn(page, "HR director");
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("link", { name: "Audit timeline" })
+    .click();
+  await expect(events(page)).not.toHaveCount(0);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(375);
+});

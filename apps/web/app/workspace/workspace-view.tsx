@@ -6,17 +6,20 @@ import type { components } from "@doxa/api-client";
 import { roles } from "../roles";
 import Sidebar from "./sidebar";
 import Requests from "./staffing/requests";
+import AuditLink from "./audit/nav-link";
 
 export default function WorkspaceView({
   user,
   logout,
   connected = false,
   home = "/workspace",
+  children,
 }: {
   user: Omit<components["schemas"]["Identity"], "id">;
   logout?: React.ReactNode;
   connected?: boolean;
   home?: string;
+  children?: React.ReactNode;
 }) {
   const { label, title, Icon, empty, note } = roles[user.role];
   const [requestOpen, setRequestOpen] = useState(false);
@@ -39,12 +42,13 @@ export default function WorkspaceView({
           setRequestOpen(false);
           window.scrollTo(0, 0);
         }}
-        aria-current="page"
+        aria-current={children ? undefined : "page"}
         title={title}
       >
         <Icon size={18} />
         <span>{title}</span>
       </a>
+      {user.role === "hr" && <AuditLink current={!!children} />}
     </nav>
   );
   return (
@@ -68,7 +72,9 @@ export default function WorkspaceView({
           </div>
           {logout}
         </div>
-        {user.role === "manager" ? (
+        {children ? (
+          children
+        ) : user.role === "manager" ? (
           <Requests
             connected={connected}
             open={requestOpen}
