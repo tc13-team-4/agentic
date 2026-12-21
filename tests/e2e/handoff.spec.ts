@@ -103,7 +103,9 @@ for (const first of ["posting", "rubric"])
         );
       await click(hr, "Send question");
       await expect(hr.getByRole("dialog")).toHaveCount(0);
-      await expect(hr.getByLabel("Progress").getByText(/Does the candidate need CRM/)).toBeVisible();
+      await expect(
+        hr.getByLabel("Progress").getByText(/Does the candidate need CRM/),
+      ).toBeVisible();
       expect(await tasks(hr, id)).toEqual([]);
       expect(await tasks(recruiter, id)).toEqual([]);
       await openTask(page, id);
@@ -140,7 +142,9 @@ for (const first of ["posting", "rubric"])
       await click(hr, "Confirm approval");
       await expect(hr.getByRole("dialog")).toHaveCount(0);
       await expect(
-        hr.getByLabel("Progress").getByText("Three hires cover both contracts."),
+        hr
+          .getByLabel("Progress")
+          .getByText("Three hires cover both contracts."),
       ).toBeVisible();
       expect(await tasks(hr, id)).toEqual([]);
       const approved = await (await get(hr, path)).json();
@@ -251,7 +255,7 @@ test("denial closes the review without creating preparation work", async ({
   const reason = "Expansion funding was deferred.";
   await hr.getByLabel("Rationale").fill(reason);
   await click(hr, "Confirm denial");
-      await expect(hr.getByRole("dialog")).toHaveCount(0);
+  await expect(hr.getByRole("dialog")).toHaveCount(0);
   await expect(hr.getByLabel("Progress").getByText(reason)).toBeVisible();
   await page.reload();
   await expect(page.getByText(reason)).toBeVisible();

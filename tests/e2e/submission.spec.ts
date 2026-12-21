@@ -437,72 +437,84 @@ test("reopening a saved draft from the list reads the latest manager session", a
     320,
   );
 });
-test("a recruiter and manager author a posting and rubric independently", async ({
-  page,
-  browser,
-}) => {
-  const title = uniqueTitle();
-  await signIn(page, "Department manager");
-  await hiringNeed(page, title);
-  await page.getByLabel("Vacancies 2").fill("1");
-  await requirements(page);
-  await click(page, "Evaluation grid");
-  await click(page, "Add criterion");
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("combobox", { name: "Skill" }).selectOption("French");
-  await dialog
-    .getByRole("textbox", { name: "Criterion", exact: true })
-    .fill("Describe a contract");
-  await dialog.getByLabel("Score 1").fill("Cannot summarize terms");
-  await click(page, "Apply criterion");
-  await click(page, "Review");
-  await click(page, "Submit to HR");
-  await expect(page.getByText(/Submitted to HR by/)).toBeVisible();
-  const hr = await as(browser, "HR director");
-  await row(hr, title).click();
-  await click(hr, "Approve");
-  await hr.getByLabel("Rationale").fill("Contracts confirmed.");
-  await click(hr, "Confirm approval");
-  await expect(hr.getByRole("dialog")).not.toBeVisible();
-  const recruiter = await as(browser, "Recruiter");
-  await row(recruiter, title).click();
-  await recruiter.getByRole("link", { name: "Open posting" }).click();
-  await recruiter.getByLabel("Job description").fill("Customer support");
-  await click(recruiter, "Save draft");
-  await saved(recruiter);
-  await recruiter.reload();
-  await expect(recruiter.getByLabel("Job description")).toHaveValue(
-    "Customer support",
+for (const carried of [true, false])
+  test(
+    "a recruiter and manager author a posting and rubric independently " +
+      (carried ? "with a preliminary grid" : "from scratch"),
+    async ({ page, browser }) => {
+      const title = uniqueTitle();
+      await signIn(page, "Department manager");
+      await hiringNeed(page, title);
+      await page.getByLabel("Vacancies 2").fill("1");
+      await requirements(page);
+      const dialog = page.getByRole("dialog");
+      if (carried) {
+        await click(page, "Evaluation grid");
+        await click(page, "Add criterion");
+
+        await dialog
+          .getByRole("combobox", { name: "Skill" })
+          .selectOption("French");
+        await dialog
+          .getByRole("textbox", { name: "Criterion", exact: true })
+          .fill("Describe a contract");
+        await dialog.getByLabel("Score 1").fill("Cannot summarize terms");
+        await click(page, "Apply criterion");
+      }
+      await click(page, "Review");
+      await click(page, "Submit to HR");
+      await expect(page.getByText(/Submitted to HR by/)).toBeVisible();
+      const hr = await as(browser, "HR director");
+      await row(hr, title).click();
+      await click(hr, "Approve");
+      await hr.getByLabel("Rationale").fill("Contracts confirmed.");
+      await click(hr, "Confirm approval");
+      await expect(hr.getByRole("dialog")).not.toBeVisible();
+      const recruiter = await as(browser, "Recruiter");
+      await row(recruiter, title).click();
+      await recruiter.getByRole("link", { name: "Open posting" }).click();
+      await recruiter.getByLabel("Job description").fill("Customer support");
+      await click(recruiter, "Save draft");
+      await saved(recruiter);
+      await recruiter.reload();
+      await expect(recruiter.getByLabel("Job description")).toHaveValue(
+        "Customer support",
+      );
+      await fillPosting(recruiter);
+      await submitPreparation(recruiter);
+      await page.goto(recruiter.url());
+      if (carried) {
+        await click(page, "Edit criterion 1");
+        await expect(dialog.getByLabel("Score 1")).toHaveValue(
+          "Cannot summarize terms",
+        );
+        await click(page, "Close editor");
+      } else
+        await expect(
+          page.getByRole("button", { name: /Edit criterion/ }),
+        ).toHaveCount(0);
+      await fillRubric(page);
+      await click(page, "Save draft");
+      await saved(page);
+      await page.reload();
+      await expect(page.getByText("Explain a renewal in French")).toBeVisible();
+      await page.locator(".criteria summary:visible").first().click();
+      await expect(
+        page
+          .getByText("Unable to assess", { exact: true })
+          .filter({ visible: true }),
+      ).toBeVisible();
+      await submitPreparation(page);
+      await hr.goto(page.url());
+      await expect(
+        hr.getByText("Ready for HR review", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        hr.getByText("Reach experienced account managers."),
+      ).toBeVisible();
+      await expect(hr.getByText("Cover letter", { exact: true })).toBeVisible();
+      await expect(hr.getByText("Explain a renewal in English")).toBeVisible();
+      await recruiter.context().close();
+      await hr.context().close();
+    },
   );
-  await fillPosting(recruiter);
-  await submitPreparation(recruiter);
-  await page.goto(recruiter.url());
-  await click(page, "Edit criterion 1");
-  await expect(dialog.getByLabel("Score 1")).toHaveValue(
-    "Cannot summarize terms",
-  );
-  await click(page, "Close editor");
-  await fillRubric(page);
-  await click(page, "Save draft");
-  await saved(page);
-  await page.reload();
-  await expect(page.getByText("Explain a renewal in French")).toBeVisible();
-  await page.locator(".criteria summary:visible").first().click();
-  await expect(
-    page
-      .getByText("Unable to assess", { exact: true })
-      .filter({ visible: true }),
-  ).toBeVisible();
-  await submitPreparation(page);
-  await hr.goto(page.url());
-  await expect(
-    hr.getByText("Ready for HR review", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    hr.getByText("Reach experienced account managers."),
-  ).toBeVisible();
-  await expect(hr.getByText("Cover letter", { exact: true })).toBeVisible();
-  await expect(hr.getByText("Explain a renewal in English")).toBeVisible();
-  await recruiter.context().close();
-  await hr.context().close();
-});
