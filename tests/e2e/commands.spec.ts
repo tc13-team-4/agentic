@@ -5,8 +5,8 @@ test("signed-in staff find permitted actions by keyboard and denied ones stay cl
 }) => {
   test.skip(!!process.env.PREVIEW_ONLY, "Requires seeded accounts");
   for (const [role, title, count] of [
-    ["Department manager", "My requests", 2],
-    ["HR director", "Approval center", 2],
+    ["Department manager", "My requests", 3],
+    ["HR director", "Approval center", 3],
   ] as const) {
     await page.goto("/");
     await page.getByRole("button", { name: role }).click();
@@ -16,6 +16,7 @@ test("signed-in staff find permitted actions by keyboard and denied ones stay cl
     await expect(
       page.getByRole("dialog", { name: "Find an action" }).getByRole("option"),
     ).toHaveCount(count);
+    await expect(page.getByRole("option", { name: /Inbox/ })).toBeVisible();
     await page.keyboard.press("Escape");
     await page.goto("/workspace?view=new-request");
     await expect(
@@ -30,4 +31,21 @@ test("signed-in staff find permitted actions by keyboard and denied ones stay cl
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page.getByLabel("Email address")).toBeVisible();
   }
+});
+
+test("an unavailable review link never opens another request", async ({
+  page,
+}) => {
+  test.skip(!!process.env.PREVIEW_ONLY, "Requires seeded accounts");
+  await page.goto("/");
+  await page.getByRole("button", { name: "HR director" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Approval center" }),
+  ).toBeVisible();
+  await page.goto("/workspace?request=" + crypto.randomUUID());
+  await expect(page.getByRole("alert")).toContainText("not available");
+  await page.getByRole("link", { name: "Back to requests" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Approval center" }),
+  ).toBeVisible();
 });

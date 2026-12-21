@@ -5,6 +5,7 @@ import { identity, demoEnabled, staffingRequests } from "../session";
 import { signOut } from "../actions";
 import { isRole } from "../roles";
 import { ThemeToggle } from "../theme-toggle";
+import { loadRequest } from "./staffing/store";
 import WorkspaceView from "./workspace-view";
 import { loadCommands } from "./commands/load";
 import { canOpenView } from "./view";
@@ -12,9 +13,12 @@ import { canOpenView } from "./view";
 export default async function Workspace({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string | string[] }>;
+  searchParams: Promise<{
+    view?: string | string[];
+    request?: string | string[];
+  }>;
 }) {
-  const { view } = await searchParams;
+  const { view, request } = await searchParams;
   const user = await identity();
   if (!user) redirect("/?error=expired");
   const logout = (
@@ -58,8 +62,15 @@ export default async function Workspace({
         </div>
       </main>
     );
-  const requests =
-    role === "manager" || role === "hr" || role === "recruiter"
+  const selected =
+    (role === "hr" || role === "recruiter") && request !== undefined && !view
+      ? typeof request === "string" && /^[0-9a-f-]{36}$/i.test(request)
+        ? await loadRequest(request)
+        : { error: "This request is not available to your account." }
+      : undefined;
+  const requests = selected
+    ? undefined
+    : role === "manager" || role === "hr" || role === "recruiter"
       ? await staffingRequests()
       : undefined;
   return (
@@ -68,6 +79,7 @@ export default async function Workspace({
       user={{ role, department, display_name }}
       logout={logout}
       requests={requests}
+      selected={selected}
       commands={role === "candidate" ? undefined : loadCommands}
     />
   );
