@@ -1,4 +1,4 @@
-//! Database tests need DATABASE_URL with the migrations applied. Everything runs in
+//! Database tests need TEST_DATABASE_URL with the migrations applied. Everything runs in
 //! one transaction that is never committed, so nothing stays behind.
 use super::*;
 use crate::app;
@@ -39,7 +39,7 @@ impl Fixture {
     async fn new() -> Self {
         let db = PgPoolOptions::new()
             .max_connections(1)
-            .connect(&std::env::var("DATABASE_URL").expect("DATABASE_URL"))
+            .connect(&std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL"))
             .await
             .unwrap();
         db.execute("BEGIN").await.unwrap();
@@ -154,7 +154,7 @@ impl Fixture {
 }
 
 #[tokio::test]
-#[ignore = "needs DATABASE_URL"]
+#[ignore = "needs TEST_DATABASE_URL"]
 async fn an_appended_event_keeps_its_author_reason_revision_and_profile() {
     let f = Fixture::new().await;
     let first = f
@@ -192,7 +192,7 @@ async fn an_appended_event_keeps_its_author_reason_revision_and_profile() {
 }
 
 #[tokio::test]
-#[ignore = "needs DATABASE_URL"]
+#[ignore = "needs TEST_DATABASE_URL"]
 async fn an_event_rolls_back_with_its_change_and_needs_a_known_actor() {
     let f = Fixture::new().await;
     let mut db = f.db().acquire().await.unwrap();
@@ -210,7 +210,7 @@ async fn an_event_rolls_back_with_its_change_and_needs_a_known_actor() {
 }
 
 #[tokio::test]
-#[ignore = "needs DATABASE_URL"]
+#[ignore = "needs TEST_DATABASE_URL"]
 async fn the_database_rejects_changes_to_recorded_events() {
     let f = Fixture::new().await;
     let id = f
@@ -244,7 +244,7 @@ async fn the_database_rejects_changes_to_recorded_events() {
 }
 
 #[tokio::test]
-#[ignore = "needs DATABASE_URL"]
+#[ignore = "needs TEST_DATABASE_URL"]
 async fn only_a_granted_hr_account_reads_a_campaign_until_revocation() {
     let f = Fixture::new().await;
     let restricted = f
@@ -322,7 +322,7 @@ async fn only_a_granted_hr_account_reads_a_campaign_until_revocation() {
 }
 
 #[tokio::test]
-#[ignore = "needs DATABASE_URL"]
+#[ignore = "needs TEST_DATABASE_URL"]
 async fn filters_combine_and_pages_cover_every_event_once() {
     let f = Fixture::new().await;
     let record = Uuid::new_v4();

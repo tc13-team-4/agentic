@@ -64,11 +64,10 @@ jobs:
           CONFIG
           pnpm seed
           pnpm seed
-      - name: Check audit rules against the database
-        working-directory: services/api
+      - name: Test audit and staffing rules against the database
         run: |
-          source ../../.env.local
-          DATABASE_URL=$DB_URL cargo test --locked -- --ignored
+          source .env.local
+          TEST_DATABASE_URL=$DB_URL cargo test --locked --manifest-path services/api/Cargo.toml -- --ignored
       - name: Exercise six workspaces and access boundaries
         run: |
           node --env-file=.env scripts/dev.mjs --production &

@@ -4,6 +4,7 @@ export const emptyLocation = { location: "", count: "1" };
 const count = z
   .string()
   .regex(/^0*[1-9]\d*$/, "Enter a whole number of 1 or more.")
+  .refine((value) => !/^0*[1-9]\d{6}/.test(value), "Enter 999,999 or fewer.")
   .transform((value) => value.replace(/^0+/, ""));
 const vacancies = z
   .array(

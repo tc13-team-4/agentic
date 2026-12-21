@@ -1,4 +1,5 @@
 mod audit;
+mod staffing;
 
 use axum::{
     Json, Router,
@@ -121,7 +122,7 @@ impl Modify for AuthScheme {
 }
 
 #[derive(OpenApi)]
-#[openapi(paths(me, account, audit::events, audit::event, audit::filters), components(schemas(Identity, Role)), modifiers(&AuthScheme), security(("bearer" = [])))]
+#[openapi(paths(me, account, audit::events, audit::event, audit::filters, staffing::list_staffing, staffing::read_staffing, staffing::save_staffing, staffing::submit_staffing), components(schemas(Identity, Role)), modifiers(&AuthScheme), security(("bearer" = [])))]
 struct Contract;
 
 async fn health(State(state): State<AppState>) -> StatusCode {
@@ -138,6 +139,7 @@ fn app(state: AppState) -> Router {
         .route("/v1/me", get(me))
         .route("/v1/accounts/{id}", get(account))
         .merge(audit::routes())
+        .merge(staffing::routes())
         .with_state(state)
 }
 
@@ -172,7 +174,7 @@ mod tests {
     use axum::{body::Body, http::Request};
     use tower::ServiceExt;
 
-    fn test_state() -> AppState {
+    pub(crate) fn test_state() -> AppState {
         AppState {
             db: PgPool::connect_lazy("postgres://localhost/doxa").unwrap(),
             http: reqwest::Client::new(),

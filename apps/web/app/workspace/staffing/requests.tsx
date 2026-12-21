@@ -12,25 +12,62 @@ import {
   Eye,
   Check,
   CircleDashed,
+  Send,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { FormProvider, useForm, useWatch } from "react-hook-form";
+import {
+  FormProvider,
+  useForm,
+  useWatch,
+  type FieldPath,
+} from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { roles } from "../../roles";
 import { emptyLocation, requestSchema, type StaffingRequest } from "./schema";
 import { steps, checklist } from "./steps";
 import { Review } from "./review";
+import { attempt, RecordList, RecordView } from "./records";
+import {
+  loadRequest,
+  saveDraft,
+  submitDraft,
+  type Result,
+  type StaffingRecord,
+  type StaffingSummary,
+} from "./store";
+
+type Saved = { id: string; version: number; content: string };
+type Notice = Omit<Result, "record"> & { content: string };
+
+/** Fixed key order lets saved and current entries be compared as text. */
+function serialize(r: StaffingRequest) {
+  return JSON.stringify([
+    r.jobTitle,
+    r.department,
+    r.justification,
+    r.targetDate,
+    r.vacancies.map(({ location, count }) => [location, count]),
+    r.responsibilities,
+    r.essential,
+    r.preferred,
+    r.trainable,
+    r.criteria.map((c) => [c.skill, c.criterion, c.method, c.anchors]),
+  ]);
+}
 
 const labels = [...steps.map((step) => step.title), "Review"];
 
 export default function Requests({
   connected,
   department,
+  initial,
   open,
   setOpen,
 }: {
   connected: boolean;
   department: string;
+  /** Null when loading failed. Omitted in the standalone preview. */
+  initial?: StaffingSummary[] | null;
   open: boolean;
   setOpen: (value: boolean) => void;
 }) {
@@ -40,21 +77,28 @@ export default function Requests({
 
   const heading = useRef<HTMLHeadingElement>(null);
   const { title, empty, note } = roles.manager;
+  const blank: StaffingRequest = {
+    jobTitle: "",
+    department,
+    justification: "",
+    targetDate: "",
+    vacancies: [emptyLocation],
+    responsibilities: [],
+    essential: [],
+    criteria: [],
+    preferred: [],
+    trainable: [],
+  };
   const form = useForm<StaffingRequest>({
     resolver: zodResolver(requestSchema),
-    defaultValues: {
-      jobTitle: "",
-      department,
-      justification: "",
-      targetDate: "",
-      vacancies: [emptyLocation],
-      responsibilities: [],
-      essential: [],
-      criteria: [],
-      preferred: [],
-      trainable: [],
-    },
+    defaultValues: blank,
   });
+  const persisted = initial !== undefined;
+  const [records, setRecords] = useState(initial ?? []);
+  const [saved, setSaved] = useState<Saved | null>(null);
+  const [record, setRecord] = useState<StaffingRecord | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [busy, setBusy] = useState<"load" | "save" | "submit" | null>(null);
   const request = useWatch({ control: form.control }) as StaffingRequest;
   useEffect(() => {
     if (open) {
@@ -62,16 +106,120 @@ export default function Requests({
       window.scrollTo(0, 0);
     }
   }, [step, open]);
-  const unfinished = form.formState.isDirty || step > 0;
+  const content = serialize(request);
+  const unsaved = content !== (saved?.content ?? serialize(blank));
+  const unfinished = persisted ? unsaved : form.formState.isDirty || step > 0;
+  useEffect(() => {
+    if (!persisted || !unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [persisted, unsaved]);
+
+  function start(content: StaffingRequest, saved: Saved | null) {
+    form.reset(content);
+    setSaved(saved);
+    setNotice(null);
+    setRecord(null);
+    setStep(0);
+    setEditing(false);
+  }
+  function remember({ content, ...record }: StaffingRecord) {
+    setRecords((records) => [
+      {
+        ...record,
+        job_title: content.jobTitle,
+        department: content.department,
+      },
+      ...records.filter(({ id }) => id !== record.id),
+    ]);
+  }
+  async function load(id: string) {
+    setBusy("load");
+    const { record, error } = await attempt(loadRequest(id));
+    setBusy(null);
+    if (!record) return setNotice({ error, content });
+    remember(record);
+    if (record.status === "draft")
+      start(record.content, {
+        id,
+        version: record.version,
+        content: serialize(record.content),
+      });
+    // An unsaved request stays in memory while a submitted record is open.
+    else if (!unsaved || id === saved?.id) start(blank, null);
+    if (record.status !== "draft") setRecord(record);
+    setOpen(true);
+  }
+  async function save(submit: boolean, copy = false) {
+    const values = form.getValues();
+    const content = serialize(values);
+    const id = (!copy && saved?.id) || crypto.randomUUID();
+    const version = copy ? 0 : (saved?.version ?? 0);
+    // Keep the ID if the response is lost, so a retry reaches the same draft.
+    if (id !== saved?.id) setSaved({ id, version, content: "" });
+    setBusy(submit ? "submit" : "save");
+    setNotice(null);
+    let result: Result = {};
+    let current = version;
+    if (!version || content !== saved?.content) {
+      result = await attempt(saveDraft(id, version, values));
+      if (result.record) {
+        current = result.record.version;
+        remember(result.record);
+        setSaved({ id, version: current, content });
+      }
+    }
+    if (submit && !result.error && !result.conflict) {
+      result = await attempt(submitDraft(id, current));
+      if (result.record) {
+        remember(result.record);
+        start(blank, null);
+        setRecord(result.record);
+        window.scrollTo(0, 0);
+      }
+    }
+    setBusy(null);
+    const { record, ...problem } = result;
+    if (!record && Object.keys(problem).length)
+      setNotice({ ...problem, content });
+    const issues = result.issues ?? [];
+    const fields = issues.map(({ path }) => path.split(".")[0]);
+    for (const { path, message } of issues)
+      form.setError(path as FieldPath<StaffingRequest>, { message });
+    const first = steps.findIndex((step) =>
+      step.fields.some((field) => fields.includes(field)),
+    );
+    if (first >= 0) go(first, true);
+  }
+
+  if (open && record)
+    return (
+      <RecordView
+        record={record}
+        close={() => {
+          setRecord(null);
+          setOpen(false);
+        }}
+      />
+    );
   if (!open)
     return (
       <div className="work">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-(--line) pb-6">
           <h1>{title}</h1>
-          <button className="request-action" onClick={() => setOpen(true)}>
+          <button
+            className="request-action"
+            disabled={!!busy}
+            onClick={() => {
+              if (!unfinished) start(blank, null);
+              setRecord(null);
+              setOpen(true);
+            }}
+          >
             {unfinished ? (
               <>
-                Resume preview
+                {persisted ? "Resume request" : "Resume preview"}
                 <ArrowRight size={17} />
               </>
             ) : (
@@ -82,13 +230,47 @@ export default function Requests({
             )}
           </button>
         </div>
-        {unfinished ? (
+        {initial === null && (
+          <p role="alert" className="mt-4 text-sm">
+            Your earlier requests could not be loaded. Refresh to try again.
+          </p>
+        )}
+        {notice?.error && (
+          <p role="alert" className="mt-4 text-sm">
+            {notice.error}
+          </p>
+        )}
+        {persisted && unfinished && (
+          <div className="notice mt-4 flex flex-wrap items-center justify-between gap-3">
+            <span>
+              {request.jobTitle.trim() || "Your request"} has unsaved changes.
+              Save or discard them before opening another draft.
+            </span>
+            <button
+              className="quiet"
+              disabled={!!busy}
+              onClick={() => start(blank, null)}
+            >
+              Discard changes
+            </button>
+          </div>
+        )}
+        {records.length ? (
+          <RecordList
+            records={records}
+            disabled={(record) =>
+              !!busy || (unfinished && record.status === "draft")
+            }
+            open={load}
+          />
+        ) : unfinished && !persisted ? (
           <EmptyState title="Unfinished preview">
             Your entries are available in this tab until you refresh or leave
             the page.
           </EmptyState>
         ) : (
-          <EmptyState title={empty}>{note}</EmptyState>
+          initial !== null &&
+          !unfinished && <EmptyState title={empty}>{note}</EmptyState>
         )}
       </div>
     );
@@ -103,13 +285,31 @@ export default function Requests({
   return (
     <FormProvider {...form}>
       <ProposalProvider r={request}>
-        <div className="request-shell">
+        <div className="request-shell" inert={busy === "submit"}>
           <div className="request mx-auto max-w-[800px] px-5 py-6 sm:px-9 sm:py-8">
             <div className="flex items-center justify-between gap-3">
-              <h1>New staffing request</h1>
+              <h1>
+                {saved?.version ? "Staffing request" : "New staffing request"}
+              </h1>
               <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-1 text-xs font-medium text-(--accent)">
-                <Eye size={14} />
-                Preview
+                {persisted ? (
+                  <span aria-live="polite">
+                    {busy === "save"
+                      ? "Saving…"
+                      : busy === "submit"
+                        ? "Submitting…"
+                        : unsaved
+                          ? "Unsaved changes"
+                          : saved?.version
+                            ? "Draft saved"
+                            : "New draft"}
+                  </span>
+                ) : (
+                  <>
+                    <Eye size={14} />
+                    Preview
+                  </>
+                )}
               </span>
             </div>
             <div className="request-steps">
@@ -147,6 +347,48 @@ export default function Requests({
                 {chat ? "Hide chat" : grid ? "Build with Doxa" : "Ask Doxa"}
               </button>
             </div>
+            {notice && (!notice.issues || notice.content === content) && (
+              <div role="alert" className="notice mb-5">
+                {notice.issues ? (
+                  <>
+                    <p>
+                      Your draft is saved, but it was not sent to HR. Correct
+                      these entries and submit again.
+                    </p>
+                    <ul>
+                      {notice.issues.map(({ path, message }) => (
+                        <li key={path}>{message}</li>
+                      ))}
+                    </ul>
+                  </>
+                ) : notice.conflict ? (
+                  <>
+                    <p>
+                      This request changed in another tab. Your entries here
+                      have not been saved.
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-3">
+                      <button
+                        className="secondary"
+                        disabled={!!busy}
+                        onClick={() => save(false, true)}
+                      >
+                        Save as a new draft
+                      </button>
+                      <button
+                        className="quiet"
+                        disabled={!!busy}
+                        onClick={() => saved && load(saved.id)}
+                      >
+                        Discard and load the latest
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <p>{notice.error} Your entries are still here.</p>
+                )}
+              </div>
+            )}
             <form
               noValidate
               className="grid gap-5"
@@ -172,9 +414,17 @@ export default function Requests({
               {current ? (
                 <current.Content />
               ) : (
-                <Review request={request} edit={(i) => go(i, true)} />
+                <Review
+                  request={request}
+                  edit={(i) => go(i, true)}
+                  intro={
+                    persisted
+                      ? "HR receives a dated copy that you cannot edit after submitting."
+                      : "Nothing has been saved or sent to HR."
+                  }
+                />
               )}
-              <div className="flex items-center justify-between border-t border-(--line) pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-(--line) pt-4">
                 <button
                   type="button"
                   className="quiet"
@@ -183,16 +433,40 @@ export default function Requests({
                   <ArrowLeft size={16} />
                   Back
                 </button>
-                {current && (
-                  <button className="request-action">
-                    {editing
-                      ? "Return to review"
-                      : grid
-                        ? "Review request"
-                        : "Continue"}
-                    <ArrowRight size={16} />
-                  </button>
-                )}
+                <div className="ml-auto flex flex-wrap justify-end gap-2">
+                  {persisted && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={!!busy || (!unsaved && !!saved?.version)}
+                      onClick={() => save(false)}
+                    >
+                      Save draft
+                    </button>
+                  )}
+                  {current ? (
+                    <button className="request-action">
+                      {editing
+                        ? "Return to review"
+                        : grid
+                          ? "Review request"
+                          : "Continue"}
+                      <ArrowRight size={16} />
+                    </button>
+                  ) : (
+                    persisted && (
+                      <button
+                        type="button"
+                        className="request-action"
+                        disabled={!!busy}
+                        onClick={() => save(true)}
+                      >
+                        Submit to HR
+                        <Send size={16} />
+                      </button>
+                    )
+                  )}
+                </div>
               </div>
             </form>
           </div>
