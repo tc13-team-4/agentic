@@ -526,3 +526,166 @@ async fn clarification_rounds_keep_work_private_and_pin_both_values() {
         account_manager()
     );
 }
+
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL with the migrations applied"]
+async fn preparation_requires_the_approved_handoff() {
+    let api = Api::start().await;
+    let manager = api.account("manager").await;
+    let hr = api.account("hr").await;
+    let recruiter = api.account("recruiter").await;
+    for action in ["approve", "deny"] {
+        let id = Uuid::new_v4();
+        let path = format!("/{id}/preparation");
+        api.save(manager, id, 0, &account_manager()).await;
+        api.submit(manager, id, 1).await;
+        assert_eq!(api.call(recruiter, "GET", &path, None).await.0, 404);
+        assert_eq!(api.review(hr, id, 1, action, "budget").await, 200);
+        for user in [manager, recruiter, hr] {
+            let (status, data) = api.call(user, "GET", &path, None).await;
+            if action == "approve" {
+                assert_eq!(status, 200);
+                assert_eq!(data["approved"], account_manager());
+                assert_eq!(data["revision"], 1);
+            } else {
+                assert_eq!(status, 404);
+            }
+        }
+        assert_eq!(
+            api.call(api.account("manager").await, "GET", &path, None)
+                .await
+                .0,
+            404
+        );
+        assert_eq!(
+            api.call(api.account("candidate").await, "GET", &path, None)
+                .await
+                .0,
+            403
+        );
+    }
+}
+
+fn posting() -> Value {
+    json!({"title":"Account Manager","description":"Support customers","responsibilities":["Renew contracts"],"essential":["French","English"],"preferred":[],"terms":"Permanent","documents":["Resume"],"instructions":"Apply online","channels":[{"channel":"Internal","reason":"Existing expertise"}],"notes":"Start this week"})
+}
+
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL with the migrations applied"]
+async fn preparation_drafts_are_private_and_versioned() {
+    let api = Api::start().await;
+    let manager = api.account("manager").await;
+    let hr = api.account("hr").await;
+    let recruiter = api.account("recruiter").await;
+    let other = api.account("recruiter").await;
+    let id = Uuid::new_v4();
+    let path = format!("/{id}/preparation");
+    let draft = json!({"version":0,"submit":false,"posting":posting()});
+    api.save(manager, id, 0, &account_manager()).await;
+    api.submit(manager, id, 1).await;
+    assert_eq!(
+        api.call(recruiter, "PUT", &path, Some(draft.clone()))
+            .await
+            .0,
+        404
+    );
+    api.review(hr, id, 1, "approve", "budget").await;
+    let (a, b) = tokio::join!(
+        api.call(recruiter, "PUT", &path, Some(draft.clone())),
+        api.call(recruiter, "PUT", &path, Some(draft.clone()))
+    );
+    assert!(matches!((a.0, b.0), (200, 409) | (409, 200)), "{a:?} {b:?}");
+    for user in [manager, hr, other] {
+        let (_, view) = api.call(user, "GET", &path, None).await;
+        assert!(view["posting"].is_null());
+        assert_eq!(
+            api.call(user, "PUT", &path, Some(draft.clone())).await.0,
+            403
+        );
+    }
+    let (_, view) = api.call(recruiter, "GET", &path, None).await;
+    assert_eq!(view["posting"], posting());
+    assert_eq!(view["posting_version"], 1);
+    let rubric = json!({"version":0,"submit":false,"rubric":[]});
+    assert_eq!(
+        api.call(recruiter, "PUT", &path, Some(rubric.clone()))
+            .await
+            .0,
+        403
+    );
+    assert_eq!(
+        api.call(
+            api.account("manager").await,
+            "PUT",
+            &path,
+            Some(rubric.clone())
+        )
+        .await
+        .0,
+        404
+    );
+    assert_eq!(api.call(manager, "PUT", &path, Some(rubric)).await.0, 200);
+    assert!(api.call(hr, "GET", &path, None).await.1["rubric"].is_null());
+}
+
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL with the migrations applied"]
+async fn preparation_checks_both_submissions_and_preserves_the_approved_source() {
+    let api = Api::start().await;
+    let manager = api.account("manager").await;
+    let hr = api.account("hr").await;
+    let recruiter = api.account("recruiter").await;
+    let id = Uuid::new_v4();
+    let path = format!("/{id}/preparation");
+    let criterion = |skill: &str| json!({"skill":skill,"method":"Interview","criterion":"Explain a renewal","anchors":["No response","Fragments","Clear","Detailed","Precise and persuasive"]});
+    let mut approved = account_manager();
+    approved["criteria"] = json!([criterion("French")]);
+    api.save(manager, id, 0, &approved).await;
+    api.submit(manager, id, 1).await;
+    api.review(hr, id, 1, "approve", "budget").await;
+    let p = json!({"version":0,"submit":true,"posting":posting()});
+    let g = json!({"version":0,"submit":true,"rubric":[criterion("French"),criterion("English")]});
+    for (field, value) in [
+        ("documents", json!([])),
+        ("terms", json!(" ")),
+        ("channels", json!([{"channel":"Internal","reason":" "}])),
+    ] {
+        let mut invalid = p.clone();
+        invalid["posting"][field] = value;
+        assert_eq!(
+            api.call(recruiter, "PUT", &path, Some(invalid)).await.0,
+            422
+        );
+    }
+    let mut incomplete = g.clone();
+    incomplete["rubric"][1]["anchors"][4] = json!(" ");
+    for rows in [
+        approved["criteria"].clone(),
+        incomplete["rubric"].clone(),
+        json!([criterion("English"), criterion("French"), criterion("CRM")]),
+    ] {
+        assert_eq!(
+            api.call(
+                manager,
+                "PUT",
+                &path,
+                Some(json!({"version":0,"submit":true,"rubric":rows}))
+            )
+            .await
+            .0,
+            422
+        );
+    }
+    let (a, b) = tokio::join!(
+        api.call(manager, "PUT", &path, Some(g.clone())),
+        api.call(recruiter, "PUT", &path, Some(p.clone()))
+    );
+    assert_eq!((a.0, b.0), (200, 200));
+    let (_, view) = api.call(hr, "GET", &path, None).await;
+    assert_eq!(view["posting"], posting());
+    assert_eq!(view["rubric"], g["rubric"]);
+    assert_eq!(view["posting_submitted"], true);
+    assert_eq!(view["rubric_submitted"], true);
+    assert_eq!(api.read(manager, id).await.1["content"], approved);
+    assert_eq!(api.call(manager, "PUT", &path, Some(g)).await.0, 409);
+}

@@ -99,8 +99,7 @@ export function gridGaps(r: StaffingRequest) {
       issues.push(c.skill + " was removed. Relink its criterion or remove it.");
     if (category === "trainable")
       issues.push(
-        c.skill +
-          " is trainable. Relink its criterion or change the skill category.",
+        c.skill + " is trainable. Relink its criterion or remove it.",
       );
     if (c.anchors.some((a) => !a.trim()))
       issues.push("Complete scoring guidance for " + c.criterion + ".");

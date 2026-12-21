@@ -117,10 +117,12 @@ export function RecordView({
   manager,
   close,
   update,
+  preparationRole = "manager",
 }: {
   record: StaffingRecord;
   manager?: boolean;
   close: () => void;
+  preparationRole?: "manager" | "hr" | "recruiter";
   update?: (r: StaffingRecord) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -194,9 +196,16 @@ export function RecordView({
         className="my-4 flex flex-wrap items-center gap-2 border-y border-(--line) py-3 text-sm"
       >
         <strong data-state={record.status}>{status(record)}</strong>
-        <span className="mr-auto">
-          {manager ? nextStep(record) : next[record.status]}
-        </span>
+        <span className="mr-auto">{next[record.status]}</span>
+        {record.status === "approved" && (
+          <a className="secondary" href={"/workspace?preparation=" + record.id}>
+            {preparationRole === "manager"
+              ? "Open rubric"
+              : preparationRole === "hr"
+                ? "View preparation"
+                : "Open posting"}
+          </a>
+        )}
         {active && (
           <div className="flex gap-2 max-sm:w-full max-sm:[&>button]:flex-1">
             <button
@@ -339,6 +348,7 @@ export function SubmittedRequests({
       <RecordView
         record={record}
         close={() => setRecord(undefined)}
+        preparationRole={role}
         update={hr ? show : undefined}
       />
     );

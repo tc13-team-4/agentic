@@ -1,3 +1,5 @@
+import Preparation from "./preparation/editor";
+import { preparationRequest } from "./preparation/store";
 import { Wordmark } from "@doxa/ui";
 import { LogOut } from "lucide-react";
 import { redirect } from "next/navigation";
@@ -12,9 +14,12 @@ import { canOpenView } from "./view";
 export default async function Workspace({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string | string[] }>;
+  searchParams: Promise<{
+    view?: string | string[];
+    preparation?: string | string[];
+  }>;
 }) {
-  const { view } = await searchParams;
+  const { view, preparation } = await searchParams;
   const user = await identity();
   if (!user) redirect("/?error=expired");
   const logout = (
@@ -58,6 +63,37 @@ export default async function Workspace({
         </div>
       </main>
     );
+  if (preparation !== undefined) {
+    const result =
+      typeof preparation === "string"
+        ? await preparationRequest(preparation)
+        : null;
+    return (
+      <WorkspaceView
+        user={{ role, department, display_name }}
+        logout={logout}
+        commands={role === "candidate" ? undefined : loadCommands}
+      >
+        {result?.data &&
+        (role === "manager" || role === "hr" || role === "recruiter") ? (
+          <Preparation
+            key={String(preparation)}
+            initial={result.data}
+            id={String(preparation)}
+            role={role}
+          />
+        ) : (
+          <div className="work">
+            <h1>Preparation unavailable</h1>
+            <p role="alert">{result?.error ?? "This record is unavailable."}</p>
+            <a href="/workspace" className="quiet">
+              Back to workspace
+            </a>
+          </div>
+        )}
+      </WorkspaceView>
+    );
+  }
   const requests =
     role === "manager" || role === "hr" || role === "recruiter"
       ? await staffingRequests()
