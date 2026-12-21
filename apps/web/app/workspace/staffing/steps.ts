@@ -1,45 +1,56 @@
-import {
-  BriefcaseBusiness,
-  MapPin,
-  ListChecks,
-  type LucideIcon,
-} from "lucide-react";
-import type { StaffingRequest } from "./schema";
-import { HiringNeed, Requirements } from "./details";
-import { Vacancies } from "./vacancies";
+import { Requirements } from "./requirements";
+import { HiringNeed } from "./details";
+import { Grid } from "./grid";
+import { type StaffingRequest, requestSchema, gridGaps } from "./schema";
 
 export const steps = [
   {
     id: "need",
-    Icon: BriefcaseBusiness,
     title: "Hiring need",
-    description:
-      "Describe the role, why it’s needed and when you want to fill it.",
-    fields: ["jobTitle", "department", "justification", "targetDate"],
     Content: HiringNeed,
-  },
-  {
-    id: "vacancies",
-    Icon: MapPin,
-    title: "Vacancies",
-    description:
-      "Add one row per location. All locations share the same target date and requirements.",
-    fields: ["vacancies"],
-    Content: Vacancies,
+    fields: [
+      "jobTitle",
+      "department",
+      "justification",
+      "targetDate",
+      "vacancies",
+    ],
   },
   {
     id: "requirements",
-    Icon: ListChecks,
     title: "Requirements",
-    description: "These responsibilities and skills apply to every location.",
-    fields: ["responsibilities", "essential", "preferred", "trainable"],
     Content: Requirements,
+    fields: ["responsibilities", "essential", "preferred", "trainable"],
   },
+  { id: "grid", title: "Evaluation grid", Content: Grid, fields: ["criteria"] },
 ] satisfies {
-  id: "need" | "vacancies" | "requirements";
-  Icon: LucideIcon;
+  id: "need" | "requirements" | "grid";
   title: string;
-  description: string;
-  fields: (keyof StaffingRequest)[];
   Content: React.ComponentType;
+  fields: (keyof StaffingRequest)[];
 }[];
+
+export function checklist(request: StaffingRequest) {
+  const result = requestSchema.safeParse(request);
+  const issues = result.error?.issues ?? [];
+  const grid = gridGaps(request);
+  return steps.map(({ fields, id }) => {
+    const errors = issues.filter((issue) =>
+      fields.some((field) => field === issue.path[0]),
+    );
+    const pending = fields.filter((field) =>
+      field === "criteria"
+        ? grid.length > 0
+        : errors.some((issue) => issue.path[0] === field),
+    );
+    const messages =
+      id === "grid"
+        ? grid
+        : errors.map((issue) =>
+            issue.path[0] === "justification"
+              ? "Hiring justification is missing."
+              : issue.message,
+          );
+    return { pending, messages };
+  });
+}

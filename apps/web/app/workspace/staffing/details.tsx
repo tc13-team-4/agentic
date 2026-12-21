@@ -1,3 +1,5 @@
+import { Suggestions } from "./suggestions";
+import { Vacancies } from "./vacancies";
 import { useFormContext, type FieldPath } from "react-hook-form";
 import { Field, Input, Textarea } from "@doxa/ui";
 import type { StaffingRequest } from "./schema";
@@ -49,6 +51,7 @@ export function RequestField({
           inputMode={numeric ? "numeric" : undefined}
         />
       )}
+      <Suggestions field={name} />
     </Field>
   );
 }
@@ -73,39 +76,14 @@ export function HiringNeed() {
       <div className="sm:w-[calc(50%-10px)]">
         <RequestField name="targetDate" type="date" label="Target date" />
       </div>
-    </>
-  );
-}
-
-export function Requirements() {
-  return (
-    <>
-      <RequestField
-        name="responsibilities"
-        label="Responsibilities"
-        rows={3}
-        placeholder="What will this person own and deliver?"
-      />
-      <RequestField
-        name="essential"
-        rows={1}
-        label="Essential skills"
-        placeholder="Skills needed on day one"
-      />
-      <RequestField
-        name="preferred"
-        rows={1}
-        label="Preferred skills"
-        optional
-        placeholder="Helpful experience that isn’t required"
-      />
-      <RequestField
-        name="trainable"
-        rows={1}
-        label="Trainable skills"
-        optional
-        placeholder="Skills your team can teach after hiring"
-      />
+      <div className="border-t border-(--line) pt-5">
+        <h3 className="font-semibold">Vacancies by location</h3>
+        <p className="mb-4 text-sm">
+          One target date and one set of requirements apply to all sites.
+        </p>
+        <Vacancies />
+        <Suggestions field="vacancies" />
+      </div>
     </>
   );
 }
