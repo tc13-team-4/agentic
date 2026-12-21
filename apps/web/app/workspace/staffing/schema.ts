@@ -34,15 +34,85 @@ export function vacancyTotal(rows: StaffingRequest["vacancies"]) {
     .toString();
 }
 
+export const methods = [
+  "Interview",
+  "Role-play",
+  "Case study",
+  "Work sample",
+  "Technical test",
+] as const;
+export const criterionSchema = z.object({
+  skill: z.string().trim().min(1),
+  criterion: z.string().trim().min(1),
+  method: z.enum(methods),
+  anchors: z.array(z.string().trim()).length(5),
+});
+export type Criterion = z.infer<typeof criterionSchema>;
 export const requestSchema = z.object({
+  criteria: z.array(criterionSchema),
   vacancies,
-  responsibilities: z.string().trim().min(1, "Describe the responsibilities."),
-  essential: z.string().trim().min(1, "Enter the skills needed on day one."),
-  preferred: z.string().trim(),
-  trainable: z.string().trim(),
+  responsibilities: z
+    .array(z.string().trim().min(1, "Describe the responsibilities."))
+    .min(1, "Describe the responsibilities."),
+  essential: z
+    .array(z.string().trim().min(1))
+    .min(1, "Enter the skills needed on day one."),
+  preferred: z.array(z.string().trim().min(1)),
+  trainable: z.array(z.string().trim().min(1)),
   jobTitle: z.string().trim().min(1, "Enter a job title."),
   department: z.string().trim().min(1, "Enter a department."),
   justification: z.string().trim().min(1, "Explain why you need to hire."),
   targetDate: z.iso.date("Choose a target date."),
 });
 export type StaffingRequest = z.infer<typeof requestSchema>;
+
+export const categories = ["essential", "preferred", "trainable"] as const;
+export type Category = (typeof categories)[number];
+export const key = (text: string) =>
+  text.trim().normalize().toLowerCase().replace(/\s+/g, " ");
+export function categoryOf(r: StaffingRequest, skill: string) {
+  return categories.find((category) =>
+    r[category].some((item) => key(item) === key(skill)),
+  );
+}
+
+export function uncovered(r: StaffingRequest) {
+  return r.essential.filter(
+    (skill) => !r.criteria.some((c) => key(c.skill) === key(skill)),
+  );
+}
+export function gridGaps(r: StaffingRequest) {
+  const issues = uncovered(r).map(
+    (skill) => "Add a criterion for " + skill + ".",
+  );
+  if (!r.essential.length)
+    issues.push("Add essential skills to start the grid.");
+  for (const c of r.criteria) {
+    const category = categoryOf(r, c.skill);
+    if (!category)
+      issues.push(c.skill + " was removed. Relink its criterion or remove it.");
+    if (category === "trainable")
+      issues.push(
+        c.skill +
+          " is trainable. Relink its criterion or change the skill category.",
+      );
+    if (c.anchors.some((a) => !a.trim()))
+      issues.push("Complete scoring guidance for " + c.criterion + ".");
+  }
+  return issues;
+}
+
+export function skillHints(r: StaffingRequest) {
+  const duties = r.responsibilities.join(" ");
+  const skills = categories.flatMap((c) => r[c]).join(" ");
+  return ["English", "French", "Arabic", "CRM", "SQL", "Excel", "Python"]
+    .filter((skill) => {
+      const mention = new RegExp("\\b" + skill + "\\b", "i");
+      return mention.test(duties) && !mention.test(skills);
+    })
+    .map(
+      (skill) =>
+        skill +
+        " appears in the responsibilities. Should it be essential, preferred or trainable?",
+    );
+}

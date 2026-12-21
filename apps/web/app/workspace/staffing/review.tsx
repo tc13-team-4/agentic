@@ -1,72 +1,88 @@
+import { Criteria } from "./grid";
 import { Pencil } from "lucide-react";
-import { steps } from "./steps";
-import { vacancyTotal, type StaffingRequest } from "./schema";
+import { steps, checklist } from "./steps";
+import { skillHints, vacancyTotal, type StaffingRequest } from "./schema";
 
 function quantity(count: string | null) {
-  if (count === null) return "—";
-  return count + (count === "1" ? " vacancy" : " vacancies");
+  return count
+    ? count + (count === "1" ? " vacancy" : " vacancies")
+    : "Invalid count";
 }
-
 export function Review({
-  request,
+  request: r,
   edit,
 }: {
   request: StaffingRequest;
-  edit: (step: number) => void;
+  edit: (i: number) => void;
 }) {
-  const date = new Date(request.targetDate).toLocaleDateString("en-US", {
-    dateStyle: "long",
-    timeZone: "UTC",
-  });
+  const gaps = checklist(r).map((check) => check.messages);
+
   const sections = {
     need: [
-      ["Job title", request.jobTitle],
-      ["Department", request.department],
-      ["Hiring justification", request.justification],
-      ["Target date", date],
-    ],
-    vacancies: [
-      ...request.vacancies.map((row) => [row.location, quantity(row.count)]),
-      ["Total", quantity(vacancyTotal(request.vacancies))],
+      ["Job title", r.jobTitle],
+      ["Department", r.department],
+      ["Hiring justification", r.justification],
+      [
+        "Target date",
+        r.targetDate &&
+          new Date(r.targetDate).toLocaleDateString("en-US", {
+            dateStyle: "long",
+            timeZone: "UTC",
+          }),
+      ],
+      ...r.vacancies.map((row) => [
+        row.location || "Location missing",
+        quantity(vacancyTotal([row])),
+      ]),
+      ["Total", quantity(vacancyTotal(r.vacancies))],
     ],
     requirements: [
-      ["Responsibilities", request.responsibilities],
-      ["Essential skills", request.essential],
-      ["Preferred skills", request.preferred],
-      ["Trainable skills", request.trainable],
+      ["Responsibilities", r.responsibilities.join("\n")],
+      ["Essential skills", r.essential.join("\n")],
+      ["Preferred skills", r.preferred.join("\n")],
+      ["Trainable skills", r.trainable.join("\n")],
     ],
+    grid: [],
   };
   return (
-    <section aria-label="Request summary" className="divide-y divide-(--line)">
-      {steps.map(({ id, title, Icon }, index) => (
-        <section key={id} className="py-4 last:pb-0 first:pt-0">
-          <div className="mb-2 flex items-center justify-between">
-            <h3 className="flex items-center gap-2 text-base font-semibold tracking-tight">
-              <Icon size={17} className="text-(--muted)" />
-              {title}
-            </h3>
+    <section
+      aria-label="Request summary"
+      className="divide-y divide-(--line) text-sm wrap-anywhere"
+    >
+      <p className="pb-4">Nothing has been saved or sent to HR.</p>
+      {steps.map(({ id, title }, index) => (
+        <section key={title} className="py-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-base font-semibold">{title}</h3>
             <button
               type="button"
+              className="quiet"
               aria-label={"Edit " + title.toLowerCase()}
               onClick={() => edit(index)}
-              className="flex min-h-10 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-(--accent) hover:bg-indigo-50"
             >
-              <Pencil size={14} /> Edit
+              <Pencil size={14} />
+              Edit
             </button>
           </div>
-          <dl className="space-y-2.5 text-sm wrap-anywhere">
+          {id === "requirements" &&
+            skillHints(r).map((hint) => (
+              <p className="notice" key={hint}>
+                {hint}
+              </p>
+            ))}
+          {gaps[index].length > 0 && (
+            <ul className="notice">
+              {gaps[index].map((gap, i) => (
+                <li key={i}>{gap}</li>
+              ))}
+            </ul>
+          )}
+          {id === "grid" && <Criteria rows={r.criteria} />}
+          <dl className="space-y-2.5">
             {sections[id].map(([label, value], i) => (
-              <div
-                key={i}
-                className={
-                  "grid gap-0.5 sm:grid-cols-[175px_1fr] sm:gap-6 " +
-                  (id === "vacancies" ? "grid-cols-2 last:font-semibold" : "")
-                }
-              >
+              <div className="grid gap-1 sm:grid-cols-[155px_1fr]" key={i}>
                 <dt className="text-(--muted)">{label}</dt>
-                <dd className="whitespace-pre-wrap">
-                  {value || "None specified"}
-                </dd>
+                <dd className="whitespace-pre-wrap">{value || "—"}</dd>
               </div>
             ))}
           </dl>
