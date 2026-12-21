@@ -18,6 +18,21 @@ Text = Annotated[str, Field(min_length=1, max_length=1500)]
 # The interface sends this and the choice value as the text of a clicked choice.
 SELECTED = "Selected option "
 
+# Writing a posting and choosing sourcing channels stay manual for every role.
+MANUAL = re.compile(
+    r"\b(write|draft|create|prepare|generate|publish|r[ée]dige\w*|[ée]cri\w*|"
+    r"pr[ée]pare\w*|cr[ée]e\w*|publie\w*)\b.*"
+    r"\b(posting|job (ad|advert|description|post)|annonce|offre d[’']emploi)|"
+    r"\b(choose|pick|select|suggest|recommend|which|what|propose\w*|choisi\w*|"
+    r"sugg[èée]re\w*|quels?|recommande\w*)\b.*"
+    r"\b(sourcing|channels?|job boards?|canal|canaux)\b",
+    re.IGNORECASE,
+)
+MANUAL_REPLY = (
+    "I can’t write a job posting or choose sourcing channels. The recruiter does both "
+    "in the workspace after HR approves the staffing request."
+)
+
 
 class Message(BaseModel, extra="forbid"):
     role: Literal["user", "assistant"]

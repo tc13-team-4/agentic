@@ -47,7 +47,7 @@ const proposal = z
       JSON.stringify(before.criteria) === JSON.stringify(after.criteria),
   );
 
-function show(value: z.infer<typeof content>[Topic]) {
+export function showValue(value: z.infer<typeof content>[Topic]) {
   if (typeof value === "string")
     return z.iso.date().safeParse(value).success
       ? new Date(value).toLocaleDateString("en-US", {
@@ -87,8 +87,8 @@ export default function ChangeCard({
       ? []
       : {
           label: topics[field],
-          before: show(before[field]),
-          after: show(after[field]),
+          before: showValue(before[field]),
+          after: showValue(after[field]),
         },
   );
 

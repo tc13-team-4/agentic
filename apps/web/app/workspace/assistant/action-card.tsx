@@ -1,7 +1,8 @@
 import { ArrowRight } from "lucide-react";
 import { useId } from "react";
 
-export type Change = { label: string; before: string; after: string };
+/** Without `before`, the card shows only the new value. */
+export type Change = { label: string; before?: string; after: string };
 
 /**
  * A proposed change that waits for the user. Dismissing only closes the preview.
@@ -18,6 +19,7 @@ export function ActionCard({
   blocked,
   onConfirm,
   onDismiss,
+  inputs,
   children,
 }: {
   title: string;
@@ -31,6 +33,8 @@ export function ActionCard({
   blocked?: string;
   onConfirm: () => void;
   onDismiss: () => void;
+  /** Details that only the user can decide, asked before confirming. */
+  inputs?: React.ReactNode;
   /** Replaces the buttons, for example once the user has answered. */
   children?: React.ReactNode;
 }) {
@@ -52,20 +56,25 @@ export function ActionCard({
         {changes.map(({ label, before, after }) => (
           <li key={label}>
             <strong>{label}</strong>
-            <div className="action-values">
-              <span className="action-before">
-                <span className="sr-only">Before: </span>
-                {before || "Empty"}
-              </span>
-              <ArrowRight size={14} aria-hidden />
-              <span>
-                <span className="sr-only">After: </span>
-                {after || "Empty"}
-              </span>
-            </div>
+            {before === undefined ? (
+              <div className="whitespace-pre-line">{after}</div>
+            ) : (
+              <div className="action-values">
+                <span className="action-before">
+                  <span className="sr-only">Before: </span>
+                  {before || "Empty"}
+                </span>
+                <ArrowRight size={14} aria-hidden />
+                <span>
+                  <span className="sr-only">After: </span>
+                  {after || "Empty"}
+                </span>
+              </div>
+            )}
           </li>
         ))}
       </ul>
+      {inputs}
       {[...notes, ...(blocked ? [blocked] : [])].map((note) => (
         <p key={note} className="action-note">
           {note}
