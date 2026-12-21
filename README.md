@@ -1,6 +1,14 @@
 # Doxa Hire
 
-A recruitment workspace with six roles. [B01](https://github.com/tc13-team-4/agentic/issues/2) covers authentication, account access and workspace navigation. Requests and campaigns arrive in later [tickets](docs/execution/ticket-plan.md).
+A recruitment workspace with six roles. [B01](https://github.com/tc13-team-4/agentic/issues/2) covers authentication, account access and workspace navigation. Managers can [preview a staffing request](https://github.com/tc13-team-4/agentic/issues/3) under **My requests → New request**.
+
+## Preview without credentials
+
+With Node 24+ and pnpm 12.30.1, run `pnpm install --frozen-lockfile` and `pnpm --filter @doxa/web dev`. Open [the local manager preview](http://localhost:3000/preview) and choose **New request**. This development-only route uses a synthetic Sales manager and the same form as the authenticated workspace. It needs no environment file or backend.
+
+Enter one role with a shared target date and requirements. Try two Account Manager vacancies in Oran and one in Tlemcen, with French and English required and CRM experience trainable. Back and Edit preserve your entries in memory. If you return to My requests, choose Resume preview to continue. Refreshing or leaving the page clears them. Saving and submission are part of [B02](https://github.com/tc13-team-4/agentic/issues/8).
+
+With the dev server running, use `pnpm exec playwright install chromium` and `PREVIEW_ONLY=1 pnpm e2e staffing`. The full suite runs these scenarios through authenticated manager sign-in.
 
 ## Start locally
 

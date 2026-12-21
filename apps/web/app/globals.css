@@ -15,7 +15,8 @@ body {
 }
 button,
 a,
-input {
+input,
+textarea {
   transition:
     background-color 0.15s,
     color 0.15s,
@@ -90,13 +91,13 @@ nav {
   font-size: 14px;
   font-weight: 500;
 }
-input,
+.credentials input,
 .primary {
   width: 100%;
   border-radius: 8px;
   height: 46px;
 }
-input {
+.credentials input {
   display: block;
   border: 1px solid #cdcdd6;
   margin-top: 7px;
@@ -104,7 +105,7 @@ input {
   font-weight: 400;
   font-size: 16px;
 }
-input::placeholder {
+.credentials input::placeholder {
   color: #898994;
 }
 .primary,
@@ -268,6 +269,8 @@ dialog::backdrop {
 }
 .work h1 {
   font-size: 28px;
+}
+.work > h1 {
   padding-bottom: 24px;
   border-bottom: 1px solid var(--line);
 }
@@ -337,5 +340,35 @@ dialog::backdrop {
   * {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+.request-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 16px;
+  background: var(--accent);
+  color: white;
+  border-radius: 8px;
+  font-weight: 500;
+  font-size: 14px;
+  box-shadow: 0 1px 2px #1819231a;
+}
+.request-action:hover {
+  background: #362c92;
+}
+.request h1 {
+  font-size: clamp(1.25rem, 3vw, 1.7rem);
+}
+@media (max-width: 760px) {
+  .workspace:has(.request) .mobile {
+    height: 58px;
+  }
+  .workspace:has(.request) .identity {
+    padding-block: 8px;
+    min-height: 56px;
   }
 }

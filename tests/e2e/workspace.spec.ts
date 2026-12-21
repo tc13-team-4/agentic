@@ -16,6 +16,9 @@ for (const [role, title, name] of roles) {
       await page.goto("/");
       await page.getByRole("button", { name: role }).click();
       await expect(page.getByRole("heading", { name: title })).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "New request" }),
+      ).toHaveCount(role === "Department manager" ? 1 : 0);
       await page.reload();
       await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
       await expect(

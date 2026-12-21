@@ -2,6 +2,10 @@ import { test, expect } from "@playwright/test";
 
 test("demo access is disabled outside demo mode", async ({ page }) => {
   test.skip(!process.env.NON_DEMO_URL, "Requires a separate non-demo server");
+  const preview = await page.request.get(
+    new URL("/preview", process.env.NON_DEMO_URL!).href,
+  );
+  expect(preview.status()).toBe(404);
   await page.goto(process.env.NON_DEMO_URL!);
   await expect(page.getByLabel("Email address")).toBeVisible();
   await expect(page.getByText("Demo accounts")).toHaveCount(0);
