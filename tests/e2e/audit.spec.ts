@@ -250,3 +250,80 @@ test("the timeline stays usable on a phone", async ({ page }) => {
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(375);
 });
+
+// The assistant and the audit timeline open the same read-only history.
+async function openAssistant(page: Page, role: string) {
+  await signIn(page, role);
+  await page.getByRole("button", { name: "Assistant", exact: true }).click();
+}
+async function ask(page: Page, text: string) {
+  await page.getByLabel("Message the assistant").fill(text);
+  await page.getByRole("button", { name: "Send message" }).click();
+}
+const panel = (page: Page) =>
+  page.getByRole("dialog", { name: "Workspace assistant" });
+const entries = (page: Page) =>
+  panel(page)
+    .getByRole("list", { name: "Campaign history" })
+    .last()
+    .getByRole("listitem");
+
+test("HR reconstructs a past recruitment by chat until access ends", async ({
+  page,
+}) => {
+  await openAssistant(page, "HR director");
+  await ask(
+    page,
+    "Comment s’est déroulé le recrutement de l’analyste de données en juin ?",
+  );
+  await expect(entries(page)).toHaveCount(10);
+  await expect(entries(page).first()).toContainText("Outside June 2026");
+
+  await ask(page, "How did the Account Manager recruitment go in June?");
+  const choices = panel(page).getByRole("list", { name: "Choices" });
+  await expect(choices.getByRole("button")).toHaveCount(2);
+  await expect(panel(page).getByText("Constantine")).toHaveCount(0);
+  await choices.getByRole("button", { name: /AM-2025-06/ }).click();
+  await expect(entries(page)).toHaveCount(64);
+
+  await ask(page, "Which decisions were made in June for the Data Analyst?");
+  await expect(entries(page)).toHaveCount(3);
+
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  const { rows } = await db.query(
+    `update doxa.audit_access g set revoked_at = now() from auth.users u
+    where u.id = g.account_id and u.email = 'hr@demo.doxa.test'
+      and g.campaign_id = $1
+      and g.revoked_at is null returning g.id`,
+    [campaign],
+  );
+  try {
+    expect(rows).toHaveLength(1);
+    // Reopening the panel reads old answers again.
+    await page.getByRole("button", { name: "Close assistant" }).click();
+    await page.getByRole("button", { name: "Assistant", exact: true }).click();
+    await expect(
+      panel(page).getByRole("heading", { name: "No access to this audit log" }),
+    ).toHaveCount(2);
+    await expect(panel(page).getByText("DA-2026-06")).toHaveCount(0);
+    await ask(page, "How did the Data Analyst recruitment go in June?");
+    await expect(
+      panel(page).getByText("No audit log you can read matches"),
+    ).toBeVisible();
+  } finally {
+    await db.query(
+      "update doxa.audit_access set revoked_at = null where id = any($1)",
+      [rows.map(({ id }) => id)],
+    );
+    await db.end();
+  }
+});
+
+test("a manager gets no audit facts by chat", async ({ page }) => {
+  await openAssistant(page, "Department manager");
+  await ask(page, "How did the Data Analyst recruitment go in June?");
+  await expect(panel(page).getByText(/DA-2026-06|Algiers/)).toHaveCount(0);
+  await expect(panel(page).getByText("Working on it…")).toHaveCount(0);
+  await expect(entries(page)).toHaveCount(0);
+});
