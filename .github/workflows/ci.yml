@@ -66,7 +66,14 @@ jobs:
       - name: Exercise six workspaces and access boundaries
         run: |
           node --env-file=.env scripts/dev.mjs --production &
+          stack_pid=$!
           node --env-file=.env scripts/dev.mjs --non-demo &
+          web_pid=$!
+          stop_servers() {
+            kill -TERM "$stack_pid" "$web_pid" 2>/dev/null || true
+            wait "$stack_pid" "$web_pid" || true
+          }
+          trap stop_servers EXIT
           for url in http://localhost:3000 http://localhost:3010 http://127.0.0.1:8080/health http://127.0.0.1:8000/health; do
             curl --retry 30 --retry-delay 2 --retry-connrefused -fsS "$url" >/dev/null
           done
