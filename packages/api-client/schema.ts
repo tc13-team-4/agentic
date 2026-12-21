@@ -356,6 +356,9 @@ export interface components {
              * @description The approved version in use. It can be older than the latest version.
              */
             profile_version: number;
+            reference: string;
+            title: string;
+        };
         /** @description A campaign and the days, in Algiers time, of its first and last recorded events. */
         CampaignActivity: {
             /**
