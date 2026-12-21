@@ -1,3 +1,4 @@
+mod review;
 use crate::{
     AppState, Identity, Role,
     audit::{self, AuditCategory, NewEvent, ProfileAt},
@@ -10,6 +11,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
+pub(crate) use review::*;
 use serde::{Deserialize, Serialize};
 use sqlx::types::Json as Jsonb;
 use std::collections::HashSet;
@@ -68,6 +70,9 @@ enum Method {
 enum StaffingStatus {
     Draft,
     Submitted,
+    Clarification,
+    Approved,
+    Denied,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -85,10 +90,14 @@ pub(crate) struct StaffingRecord {
     updated_at: DateTime<Utc>,
     content: StaffingContent,
     submission: Option<Submission>,
+    history: Vec<ReviewEntry>,
+    reply: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct StaffingSummary {
+    vacancies: Vec<Vacancy>,
+    target_date: String,
     id: Uuid,
     status: StaffingStatus,
     job_title: String,
@@ -99,6 +108,7 @@ pub(crate) struct StaffingSummary {
 
 #[derive(Deserialize, ToSchema)]
 pub(crate) struct SaveDraft {
+    reply: Option<String>,
     /// The version last loaded or saved. Use 0 to create the draft.
     version: i32,
     content: StaffingContent,
@@ -311,16 +321,17 @@ struct Row {
     status: StaffingStatus,
     version: i32,
     updated_at: DateTime<Utc>,
-    draft: Jsonb<StaffingContent>,
+    reply: Option<String>,
+    history: Jsonb<Vec<ReviewEntry>>,
     revision: Option<i32>,
-    content: Option<Jsonb<StaffingContent>>,
+    content: Jsonb<StaffingContent>,
     submitted_at: Option<DateTime<Utc>>,
     submitted_by: Option<String>,
 }
 
 impl Row {
     /// HR always reads the submitted revision, never the manager's working draft.
-    fn record(self, hr: bool) -> StaffingRecord {
+    fn record(self) -> StaffingRecord {
         let submission = match (self.revision, self.submitted_by, self.submitted_at) {
             (Some(revision), Some(submitted_by), Some(submitted_at)) => Some(Submission {
                 revision,
@@ -329,34 +340,31 @@ impl Row {
             }),
             _ => None,
         };
-        let content = match self.content {
-            Some(content) if hr || self.status == StaffingStatus::Submitted => content,
-            _ => self.draft,
-        };
         StaffingRecord {
             id: self.id,
             status: self.status,
             version: self.version,
             updated_at: self.updated_at,
-            content: content.0,
+            content: self.content.0,
             submission,
+            history: self.history.0,
+            reply: self.reply,
         }
     }
 }
 
 impl AppState {
-    async fn staffing_reader(&self, headers: &HeaderMap) -> Result<(Identity, bool), StatusCode> {
+    async fn staffing_reader(&self, headers: &HeaderMap) -> Result<Identity, StatusCode> {
         let Json(user) = self.identity(headers, None).await?;
         match user.role {
-            Role::Manager => Ok((user, false)),
-            Role::Hr => Ok((user, true)),
+            Role::Manager | Role::Hr | Role::Recruiter => Ok(user),
             _ => Err(StatusCode::FORBIDDEN),
         }
     }
 
     async fn staffing_manager(&self, headers: &HeaderMap) -> Result<Uuid, StatusCode> {
         match self.staffing_reader(headers).await? {
-            (user, false) => Ok(user.id),
+            user if matches!(user.role, Role::Manager) => Ok(user.id),
             _ => Err(StatusCode::FORBIDDEN),
         }
     }
@@ -366,36 +374,25 @@ impl AppState {
         &self,
         id: Option<Uuid>,
         user: Uuid,
-        hr: bool,
+        role: Role,
     ) -> Result<Vec<StaffingRecord>, sqlx::Error> {
-        let rows = sqlx::query_as::<_, Row>(
-            "SELECT r.id, r.status, r.version, r.updated_at, r.draft,
-                v.revision, v.content, v.submitted_at, a.display_name AS submitted_by
-            FROM doxa.staffing_requests r
-            LEFT JOIN LATERAL (
-                SELECT * FROM doxa.staffing_request_revisions
-                WHERE request_id = r.id ORDER BY revision DESC LIMIT 1
-            ) v ON true
-            LEFT JOIN doxa.accounts a ON a.id = v.submitted_by
-            WHERE ($1::uuid IS NULL OR r.id = $1)
-                AND CASE WHEN $3 THEN v.revision IS NOT NULL ELSE r.manager_id = $2 END
-            ORDER BY r.updated_at DESC, r.id",
-        )
-        .bind(id)
-        .bind(user)
-        .bind(hr)
-        .fetch_all(&self.db)
-        .await?;
-        Ok(rows.into_iter().map(|row| row.record(hr)).collect())
+        let rows = sqlx::query_as::<_, Row>(include_str!("staffing/records.sql"))
+            .bind(id)
+            .bind(user)
+            .bind(matches!(role, Role::Hr))
+            .bind(matches!(role, Role::Recruiter))
+            .fetch_all(&self.db)
+            .await?;
+        Ok(rows.into_iter().map(Row::record).collect())
     }
 
     async fn staffing_record(
         &self,
         id: Uuid,
         user: Uuid,
-        hr: bool,
+        role: Role,
     ) -> Result<StaffingRecord, Rejection> {
-        self.staffing_rows(Some(id), user, hr)
+        self.staffing_rows(Some(id), user, role)
             .await?
             .pop()
             .ok_or(StatusCode::NOT_FOUND.into())
@@ -407,13 +404,15 @@ pub(crate) async fn list_staffing(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Outcome<Vec<StaffingSummary>> {
-    let (user, hr) = state.staffing_reader(&headers).await?;
-    let records = state.staffing_rows(None, user.id, hr).await?;
+    let user = state.staffing_reader(&headers).await?;
+    let records = state.staffing_rows(None, user.id, user.role).await?;
     Ok(Json(
         records
             .into_iter()
             .map(|record| StaffingSummary {
                 id: record.id,
+                vacancies: record.content.vacancies,
+                target_date: record.content.target_date,
                 status: record.status,
                 job_title: record.content.job_title,
                 department: record.content.department,
@@ -430,8 +429,11 @@ pub(crate) async fn read_staffing(
     headers: HeaderMap,
     Path(id): Path<Uuid>,
 ) -> Outcome<StaffingRecord> {
-    let (user, hr) = state.staffing_reader(&headers).await?;
-    state.staffing_record(id, user.id, hr).await.map(Json)
+    let user = state.staffing_reader(&headers).await?;
+    state
+        .staffing_record(id, user.id, user.role)
+        .await
+        .map(Json)
 }
 
 /// Creates or updates a draft. The client picks the ID, so a repeated save cannot create a second draft.
@@ -443,40 +445,48 @@ pub(crate) async fn save_staffing(
     draft: Result<Json<SaveDraft>, JsonRejection>,
 ) -> Outcome<StaffingRecord> {
     let user = state.staffing_manager(&headers).await?;
-    let SaveDraft { version, content } = body(draft)?;
+    let SaveDraft {
+        version,
+        content,
+        reply,
+    } = body(draft)?;
+    if reply
+        .as_ref()
+        .is_some_and(|r| version == 0 || r.chars().count() > 2000 || r.contains('\0'))
+    {
+        return Err(StatusCode::BAD_REQUEST.into());
+    }
     let query = if version == 0 {
-        sqlx::query_as::<_, (i32, DateTime<Utc>)>(
+        sqlx::query(
             "INSERT INTO doxa.staffing_requests (id, manager_id, draft) VALUES ($1, $2, $3)
-            ON CONFLICT (id) DO NOTHING RETURNING version, updated_at",
+            ON CONFLICT (id) DO NOTHING",
         )
         .bind(id)
         .bind(user)
         .bind(Jsonb(&content))
     } else {
-        sqlx::query_as(
+        sqlx::query(
             "UPDATE doxa.staffing_requests
-            SET draft = $3, version = version + 1, updated_at = now()
-            WHERE id = $1 AND manager_id = $2 AND status = 'draft' AND version = $4
-            RETURNING version, updated_at",
+            SET draft = $3,reply=$5, version = version + 1, updated_at = now()
+            WHERE id = $1 AND manager_id = $2 AND (status='clarification' or (status='draft' and $5 is null)) AND version = $4",
         )
         .bind(id)
         .bind(user)
         .bind(Jsonb(&content))
         .bind(version)
+        .bind(&reply)
     };
-    if let Some((version, updated_at)) = query.fetch_optional(&state.db).await? {
-        return Ok(Json(StaffingRecord {
-            id,
-            status: StaffingStatus::Draft,
-            version,
-            updated_at,
-            content,
-            submission: None,
-        }));
-    }
-    let current = state.staffing_record(id, user, false).await?;
+    query.execute(&state.db).await?;
+    // Never return a newer tab's version as the receipt for this save.
+    let current = state.staffing_record(id, user, Role::Manager).await?;
     // A retry after a lost response already holds this content.
-    if current.status == StaffingStatus::Draft && current.content == content {
+    if matches!(
+        current.status,
+        StaffingStatus::Draft | StaffingStatus::Clarification
+    ) && current.reply == reply
+        && current.version == version.saturating_add(1)
+        && current.content == content
+    {
         return Ok(Json(current));
     }
     Err(StatusCode::CONFLICT.into())
@@ -493,9 +503,9 @@ pub(crate) async fn submit_staffing(
     let user = state.staffing_manager(&headers).await?;
     let SubmitDraft { version } = body(request)?;
     let mut tx = state.db.begin().await?;
-    let (status, current, Jsonb(draft)) =
-        sqlx::query_as::<_, (StaffingStatus, i32, Jsonb<StaffingContent>)>(
-            "SELECT status, version, draft FROM doxa.staffing_requests
+    let (status, current, Jsonb(draft), reply) =
+        sqlx::query_as::<_, (StaffingStatus, i32, Jsonb<StaffingContent>, Option<String>)>(
+            "SELECT status, version, draft,reply FROM doxa.staffing_requests
             WHERE id = $1 AND manager_id = $2 FOR UPDATE",
         )
         .bind(id)
@@ -503,10 +513,18 @@ pub(crate) async fn submit_staffing(
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(StatusCode::NOT_FOUND)?;
-    if current != version {
+    if current != version || matches!(status, StaffingStatus::Approved | StaffingStatus::Denied) {
         return Err(StatusCode::CONFLICT.into());
     }
-    if status == StaffingStatus::Draft {
+    if matches!(
+        status,
+        StaffingStatus::Draft | StaffingStatus::Clarification
+    ) {
+        if status == StaffingStatus::Clarification
+            && reply.as_deref().is_none_or(|r| r.trim().is_empty())
+        {
+            return Err(StatusCode::BAD_REQUEST.into());
+        }
         let content = draft.normalized();
         let issues = content.issues();
         if !issues.is_empty() {
@@ -524,7 +542,7 @@ pub(crate) async fn submit_staffing(
         .fetch_one(&mut *tx)
         .await?;
         sqlx::query(
-            "UPDATE doxa.staffing_requests SET status = 'submitted', updated_at = now()
+            "UPDATE doxa.staffing_requests SET status = 'submitted',reply=null, updated_at = now()
             WHERE id = $1",
         )
         .bind(id)
@@ -532,26 +550,56 @@ pub(crate) async fn submit_staffing(
         .await?;
         // The justification stays in the revision. The log only names the request.
         let title: String = content.job_title.chars().take(150).collect();
-        audit::append(
-            &mut tx,
-            NewEvent {
-                actor: user,
-                campaign: None,
-                category: AuditCategory::Change,
-                action: "staffing_request.submitted",
-                resource_type: "staffing_request",
-                resource_id: id,
-                label: &format!("{title} request"),
-                revision: Some(revision),
-                profile: ProfileAt::NotCreated,
-                reason: None,
-                source_event: None,
-            },
-        )
-        .await?;
+        let label = format!("{title} request");
+        let event = NewEvent {
+            actor: user,
+            campaign: None,
+            category: AuditCategory::Change,
+            action: "staffing_request.submitted",
+            resource_type: "staffing_request",
+            resource_id: id,
+            label: &label,
+            revision: Some(revision),
+            profile: ProfileAt::NotCreated,
+            reason: None,
+            source_event: None,
+        };
+        if let Some(reply) = reply {
+            let question = sqlx::query_scalar(
+                "select event_id from doxa.staffing_reviews where request_id=$1 and revision=$2",
+            )
+            .bind(id)
+            .bind(revision - 1)
+            .fetch_one(&mut *tx)
+            .await?;
+            let answer = audit::append(
+                &mut tx,
+                NewEvent {
+                    action: "staffing_request.replied",
+                    reason: Some(&reply),
+                    source_event: Some(question),
+                    ..event
+                },
+            )
+            .await?;
+            audit::append(
+                &mut tx,
+                NewEvent {
+                    action: "staffing_request.resubmitted",
+                    source_event: Some(answer),
+                    ..event
+                },
+            )
+            .await?;
+        } else {
+            audit::append(&mut tx, event).await?;
+        }
     }
     tx.commit().await?;
-    state.staffing_record(id, user, false).await.map(Json)
+    state
+        .staffing_record(id, user, Role::Manager)
+        .await
+        .map(Json)
 }
 
 pub(crate) fn routes() -> Router<AppState> {
@@ -562,6 +610,7 @@ pub(crate) fn routes() -> Router<AppState> {
             get(read_staffing).put(save_staffing),
         )
         .route("/v1/staffing-requests/{id}/submit", post(submit_staffing))
+        .route("/v1/staffing-requests/{id}/review", post(review_staffing))
         .layer(DefaultBodyLimit::max(256 * 1024))
 }
 

@@ -256,9 +256,130 @@ for (const role of ["HR director", "Recruiter", "Candidate"])
     });
     expect(submit.status()).toBe(403);
     expect((await page.request.get(url, { headers })).status()).toBe(
-      role === "HR director" ? 404 : 403,
+      role !== "Candidate" ? 404 : 403,
     );
     await expect(page.getByRole("button", { name: "New request" })).toHaveCount(
       0,
     );
   });
+
+test("HR clarifies a skill, compares the reply and releases only approved needs", async ({
+  page,
+  browser,
+}) => {
+  const title = uniqueTitle();
+  const question =
+    "Does the candidate need CRM experience on their first day, or can we provide training after hiring?";
+  const reply =
+    "CRM experience can be taught during onboarding. I have moved it to trainable skills.";
+  await signIn(page, "Department manager");
+  await hiringNeed(page, title);
+  await page
+    .getByLabel("Hiring justification")
+    .fill(
+      "Two new contracts in western Algeria require dedicated account management.",
+    );
+  await page.getByLabel("Vacancies 2").fill("0");
+  await click(page, "Save draft");
+  await saved(page);
+  await page.goto("/workspace");
+  await row(page, title).click();
+  await click(page, "Review");
+  await click(page, "Submit to HR");
+  const problem = page.getByRole("alert").filter({ hasText: "not sent to HR" });
+  await expect(problem).toContainText("Enter a whole number");
+  await expect(problem).toContainText("Describe the responsibilities");
+  await page.getByLabel("Vacancies 2").fill("1");
+  await click(page, "Requirements");
+  for (const duty of [
+    "Manage client relationships.",
+    "Conduct quarterly business reviews.",
+    "Coordinate contract renewals.",
+  ])
+    await add(page, "New responsibility", duty);
+  await add(page, "Essential skills", "French, English, CRM experience");
+  await click(page, "Review");
+  await click(page, "Submit to HR");
+  await expect(page.getByText(/Submitted to HR by/)).toBeVisible();
+  const hr = await as(browser, "HR director");
+  await row(hr, title).click();
+  await click(hr, "Ask about Essential skills");
+  await hr.getByLabel("Question for manager").fill(question);
+  await click(hr, "Send question");
+  await expect(hr.getByText(question, { exact: true })).toBeVisible();
+  const recruiter = await as(browser, "Recruiter");
+  await expect(row(recruiter, title)).toHaveCount(0);
+  await page.reload();
+  await expect(row(page, title)).toContainText("Clarification requested");
+  await row(page, title).click();
+  await expect(page.getByText(question, { exact: true })).toBeVisible();
+  await page
+    .getByLabel("Move CRM experience", { exact: true })
+    .selectOption("trainable");
+  await page.getByLabel("Reply to HR").fill(reply);
+  await click(page, "Save draft");
+  await saved(page);
+  await hr.reload();
+  await row(hr, title).click();
+  await expect(hr.getByText(question)).toBeVisible();
+  await expect(hr.getByText(reply)).toHaveCount(0);
+  await page.goto("/workspace");
+  await row(page, title).click();
+  await expect(page.getByLabel("Reply to HR")).toHaveValue(reply);
+  await click(page, "Review");
+  await click(page, "Resubmit to HR");
+  await expect(page.getByText(/Submitted to HR by/)).toContainText(
+    "Revision 2",
+  );
+  await hr.reload();
+  await expect(row(hr, title)).toContainText("Resubmitted");
+  await row(hr, title).click();
+  await expect(hr.getByText(reply)).toBeVisible();
+  await expect(hr.getByLabel("Before revision 1")).toContainText(
+    "CRM experience",
+  );
+  await expect(hr.getByLabel("After revision 2")).toContainText(
+    "Trainable skillsCRM experience",
+  );
+  await click(hr, "Approve");
+  await hr.getByLabel("Rationale").fill("New contracts justify three hires.");
+  await click(hr, "Confirm approval");
+  await expect(
+    hr.getByText("New contracts justify three hires."),
+  ).toBeVisible();
+  for (const p of [hr, page, recruiter]) {
+    await p.reload();
+    await expect(row(p, title)).toHaveCount(1);
+    await expect(row(p, title)).toContainText("Approved");
+    await row(p, title).click();
+    await expect(p.getByText(/Submitted to HR by/)).toContainText("Revision 2");
+    await expect(p.getByLabel("Request summary")).toContainText(
+      "Total3 vacancies",
+    );
+    if (p !== recruiter) await expect(p.getByText(question)).toBeVisible();
+  }
+  await hr.goto("/workspace/audit?record=" + encodeURIComponent(title));
+  await expect(
+    hr.getByRole("list", { name: "Recorded events" }).getByRole("listitem"),
+  ).toHaveCount(6);
+  const denied = uniqueTitle();
+  await page.goto("/workspace");
+  await hiringNeed(page, denied);
+  await requirements(page);
+  await click(page, "Review");
+  await click(page, "Submit to HR");
+  await expect(page.getByText(/Submitted to HR by/)).toBeVisible();
+  await hr.goto("/workspace");
+  await row(hr, denied).click();
+  await click(hr, "Deny");
+  await hr.getByLabel("Rationale").fill("Budget already allocated.");
+  await click(hr, "Confirm denial");
+  await expect(hr.getByText("Budget already allocated.")).toBeVisible();
+  await page.reload();
+  await row(page, denied).click();
+  await expect(page.getByText("Budget already allocated.")).toBeVisible();
+  await recruiter.reload();
+  await expect(row(recruiter, denied)).toHaveCount(0);
+  await hr.context().close();
+  await recruiter.context().close();
+});

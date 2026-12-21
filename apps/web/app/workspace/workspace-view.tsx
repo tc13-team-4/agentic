@@ -101,8 +101,8 @@ export default function WorkspaceView({
             setRecord={setRecord}
             department={user.department ?? ""}
           />
-        ) : user.role === "hr" ? (
-          <SubmittedRequests records={requests ?? null} />
+        ) : user.role === "hr" || user.role === "recruiter" ? (
+          <SubmittedRequests role={user.role} records={requests ?? null} />
         ) : (
           <div className="work">
             <h1>{title}</h1>

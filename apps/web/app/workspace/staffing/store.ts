@@ -56,12 +56,13 @@ export async function saveDraft(
   id: string,
   version: number,
   content: StaffingRequest,
+  reply?: string,
 ) {
   return request(({ api, headers }) =>
     api.PUT(path, {
       headers,
       params: { path: { id } },
-      body: { version, content },
+      body: { version, content, reply },
     }),
   );
 }
@@ -72,6 +73,18 @@ export async function submitDraft(id: string, version: number) {
       headers,
       params: { path: { id } },
       body: { version },
+    }),
+  );
+}
+export async function reviewRequest(
+  id: string,
+  body: components["schemas"]["ReviewInput"],
+) {
+  return request(({ api, headers }) =>
+    api.POST("/v1/staffing-requests/{id}/review", {
+      headers,
+      params: { path: { id } },
+      body,
     }),
   );
 }
