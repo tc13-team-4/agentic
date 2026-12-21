@@ -36,10 +36,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/staffing-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_staffing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/staffing-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["read_staffing"];
+        /** Creates or updates a draft. The client picks the ID, so a repeated save cannot create a second draft. */
+        put: operations["save_staffing"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/staffing-requests/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records the saved draft as a dated revision for HR. Repeating the call returns the same revision. */
+        post: operations["submit_staffing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Criterion: {
+            anchors: string[];
+            criterion: string;
+            method: components["schemas"]["Method"];
+            skill: string;
+        };
         Identity: {
             department?: string | null;
             display_name: string;
@@ -47,8 +103,77 @@ export interface components {
             id: string;
             role: components["schemas"]["Role"];
         };
+        InvalidStaffing: {
+            issues: components["schemas"]["Issue"][];
+        };
+        Issue: {
+            message: string;
+            /** @description Dotted form path, for example `vacancies.0.count`. */
+            path: string;
+        };
+        /** @enum {string} */
+        Method: "Interview" | "Role-play" | "Case study" | "Work sample" | "Technical test";
         /** @enum {string} */
         Role: "manager" | "hr" | "recruiter" | "coordinator" | "assessor" | "candidate";
+        SaveDraft: {
+            content: components["schemas"]["StaffingContent"];
+            /**
+             * Format: int32
+             * @description The version last loaded or saved. Use 0 to create the draft.
+             */
+            version: number;
+        };
+        /** @description Counts and dates stay as entered so an incomplete draft can be saved and reopened. */
+        StaffingContent: {
+            criteria: components["schemas"]["Criterion"][];
+            department: string;
+            essential: string[];
+            jobTitle: string;
+            justification: string;
+            preferred: string[];
+            responsibilities: string[];
+            targetDate: string;
+            trainable: string[];
+            vacancies: components["schemas"]["Vacancy"][];
+        };
+        StaffingRecord: {
+            content: components["schemas"]["StaffingContent"];
+            /** Format: uuid */
+            id: string;
+            status: components["schemas"]["StaffingStatus"];
+            submission?: null | components["schemas"]["Submission"];
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int32 */
+            version: number;
+        };
+        /** @enum {string} */
+        StaffingStatus: "draft" | "submitted";
+        StaffingSummary: {
+            department: string;
+            /** Format: uuid */
+            id: string;
+            job_title: string;
+            status: components["schemas"]["StaffingStatus"];
+            submission?: null | components["schemas"]["Submission"];
+            /** Format: date-time */
+            updated_at: string;
+        };
+        Submission: {
+            /** Format: int32 */
+            revision: number;
+            /** Format: date-time */
+            submitted_at: string;
+            submitted_by: string;
+        };
+        SubmitDraft: {
+            /** Format: int32 */
+            version: number;
+        };
+        Vacancy: {
+            count: string;
+            location: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -131,6 +256,230 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_staffing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffingSummary"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_staffing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffingRecord"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    save_staffing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveDraft"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffingRecord"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    submit_staffing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitDraft"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffingRecord"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidStaffing"];
+                };
             };
             503: {
                 headers: {

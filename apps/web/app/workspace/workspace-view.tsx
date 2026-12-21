@@ -6,17 +6,22 @@ import type { components } from "@doxa/api-client";
 import { roles } from "../roles";
 import Sidebar from "./sidebar";
 import Requests from "./staffing/requests";
+import { SubmittedRequests } from "./staffing/records";
+import type { StaffingSummary } from "./staffing/store";
 
 export default function WorkspaceView({
   user,
   logout,
   connected = false,
   home = "/workspace",
+  requests,
 }: {
   user: Omit<components["schemas"]["Identity"], "id">;
   logout?: React.ReactNode;
   connected?: boolean;
   home?: string;
+  /** Null when loading failed. Omitted in the standalone preview, which saves nothing. */
+  requests?: StaffingSummary[] | null;
 }) {
   const { label, title, Icon, empty, note } = roles[user.role];
   const [requestOpen, setRequestOpen] = useState(false);
@@ -71,10 +76,13 @@ export default function WorkspaceView({
         {user.role === "manager" ? (
           <Requests
             connected={connected}
+            initial={requests}
             open={requestOpen}
             setOpen={setRequestOpen}
             department={user.department ?? ""}
           />
+        ) : user.role === "hr" ? (
+          <SubmittedRequests records={requests ?? null} />
         ) : (
           <div className="work">
             <h1>{title}</h1>

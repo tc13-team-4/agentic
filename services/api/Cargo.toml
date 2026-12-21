@@ -8,9 +8,13 @@ axum = "0.8"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
 serde = { version = "1", features = ["derive"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "derive"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "derive", "json", "chrono"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+unicode-normalization = "0.1"
 uuid = { version = "1", features = ["serde"] }
-utoipa = { version = "5", features = ["axum_extras", "uuid"] }
+utoipa = { version = "5", features = ["axum_extras", "uuid", "chrono"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }

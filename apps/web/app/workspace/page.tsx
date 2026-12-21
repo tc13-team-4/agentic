@@ -1,7 +1,7 @@
 import { Wordmark } from "@doxa/ui";
 import { LogOut } from "lucide-react";
 import { redirect } from "next/navigation";
-import { identity, demoEnabled } from "../session";
+import { identity, demoEnabled, staffingRequests } from "../session";
 import { signOut } from "../actions";
 import { isRole } from "../roles";
 import WorkspaceView from "./workspace-view";
@@ -33,11 +33,14 @@ export default async function Workspace() {
       </main>
     );
   const { role, department, display_name } = user;
+  const requests =
+    role === "manager" || role === "hr" ? await staffingRequests() : undefined;
   return (
     <WorkspaceView
       connected={demoEnabled() && !!process.env.DOXA_GUIDE_TOKEN}
       user={{ role, department, display_name }}
       logout={logout}
+      requests={requests}
     />
   );
 }

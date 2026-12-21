@@ -11,9 +11,12 @@ function quantity(count: string | null) {
 export function Review({
   request: r,
   edit,
+  intro,
 }: {
   request: StaffingRequest;
-  edit: (i: number) => void;
+  /** Omit to show a submitted record without actions or guidance. */
+  edit?: (i: number) => void;
+  intro?: string;
 }) {
   const gaps = checklist(r).map((check) => check.messages);
 
@@ -49,28 +52,31 @@ export function Review({
       aria-label="Request summary"
       className="divide-y divide-(--line) text-sm wrap-anywhere"
     >
-      <p className="pb-4">Nothing has been saved or sent to HR.</p>
+      {intro && <p className="pb-4">{intro}</p>}
       {steps.map(({ id, title }, index) => (
         <section key={title} className="py-4">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-base font-semibold">{title}</h3>
-            <button
-              type="button"
-              className="quiet"
-              aria-label={"Edit " + title.toLowerCase()}
-              onClick={() => edit(index)}
-            >
-              <Pencil size={14} />
-              Edit
-            </button>
+            {edit && (
+              <button
+                type="button"
+                className="quiet"
+                aria-label={"Edit " + title.toLowerCase()}
+                onClick={() => edit(index)}
+              >
+                <Pencil size={14} />
+                Edit
+              </button>
+            )}
           </div>
-          {id === "requirements" &&
+          {edit &&
+            id === "requirements" &&
             skillHints(r).map((hint) => (
               <p className="notice" key={hint}>
                 {hint}
               </p>
             ))}
-          {gaps[index].length > 0 && (
+          {edit && gaps[index].length > 0 && (
             <ul className="notice">
               {gaps[index].map((gap, i) => (
                 <li key={i}>{gap}</li>
@@ -78,6 +84,9 @@ export function Review({
             </ul>
           )}
           {id === "grid" && <Criteria rows={r.criteria} />}
+          {id === "grid" && !edit && !r.criteria.length && (
+            <p>No criteria were proposed.</p>
+          )}
           <dl className="space-y-2.5">
             {sections[id].map(([label, value], i) => (
               <div className="grid gap-1 sm:grid-cols-[155px_1fr]" key={i}>
