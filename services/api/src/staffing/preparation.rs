@@ -14,11 +14,18 @@ pub(crate) struct Preparation {
     rubric_version: i32,
     posting_submitted: bool,
     rubric_submitted: bool,
+    /// Where the latest launch version stands. Missing before the first one.
+    stage: Option<LaunchStage>,
+    /// Submitted versions, newest first.
+    #[sqlx(json)]
+    versions: Vec<LaunchVersion>,
+    #[sqlx(json(nullable))]
+    campaign: Option<Campaign>,
     #[serde(skip)]
     event_id: i64,
 }
 
-async fn load(
+pub(super) async fn load(
     db: &mut sqlx::PgConnection,
     id: Uuid,
     user: &Identity,
@@ -30,13 +37,44 @@ async fn load(
           case when (g.owner_id=$2 and $3='manager') or (g.submitted_at is not null and $3='hr')
                then g.content end as rubric,
           coalesce(p.version,0) posting_version, coalesce(g.version,0) rubric_version,
-          p.submitted_at is not null posting_submitted, g.submitted_at is not null rubric_submitted
+          p.submitted_at is not null posting_submitted, g.submitted_at is not null rubric_submitted,
+          s.stage,
+          case when s.campaign_id is not null then jsonb_build_object('id',s.campaign_id,
+            'reference',s.campaign_reference,'title',c.title,'profile_version',s.campaign_version)
+            end as campaign,
+          (select coalesce(jsonb_agg(jsonb_build_object(
+              'revision',k.revision,'submitted_at',k.submitted_at,
+              'posting_author',pa.display_name,'posting_submitted_at',k.posting_submitted_at,
+              'rubric_author',ga.display_name,'rubric_submitted_at',k.rubric_submitted_at,
+              'posting',case when $3='hr' or k.posting_by=$2 then k.posting end,
+              'rubric',case when $3='hr' or k.rubric_by=$2 then k.rubric end,
+              'decision',case when d.event_id is not null then jsonb_build_object(
+                'outcome',d.decision,'parts',to_jsonb(d.parts),'author',de.actor_name,
+                'at',de.occurred_at,'reason',de.reason) end,
+              'revisions',(select coalesce(jsonb_agg(jsonb_build_object('part',x.kind,
+                  'author',e.actor_name,'at',e.occurred_at,'reason',e.reason) order by e.id),'[]')
+                from doxa.launch_revisions x join doxa.audit_events e on e.id=x.event_id
+                where (x.request_id,x.revision)=(k.request_id,k.revision)),
+              'launch',case when l.event_id is not null then jsonb_build_object(
+                'author',le.actor_name,'at',le.occurred_at,
+                'channels',case when $3='hr' or k.posting_by=$2 then to_jsonb(l.channels) end) end
+            ) order by k.revision desc),'[]')
+            from doxa.launch_packages k
+            join doxa.accounts pa on pa.id=k.posting_by
+            join doxa.accounts ga on ga.id=k.rubric_by
+            left join doxa.launch_reviews d on (d.request_id,d.revision)=(k.request_id,k.revision)
+            left join doxa.audit_events de on de.id=d.event_id
+            left join doxa.campaign_launches l on (l.request_id,l.revision)=(k.request_id,k.revision)
+            left join doxa.audit_events le on le.id=l.event_id
+            where k.request_id=r.id) as versions
         from doxa.recruiter_handoffs h
         join doxa.staffing_request_revisions v using(request_id,revision)
         join doxa.staffing_requests r on r.id=h.request_id
         join doxa.accounts a on a.id=r.manager_id
         left join doxa.preparations p on p.request_id=r.id and p.kind='posting'
         left join doxa.preparations g on g.request_id=r.id and g.kind='rubric'
+        left join doxa.launch_progress s on s.request_id=r.id
+        left join doxa.campaigns c on c.id=s.campaign_id
         where r.id=$1 and r.status='approved'
           and ($3::doxa.workspace_role in ('hr','recruiter') or r.manager_id=$2)",
     )
@@ -61,8 +99,8 @@ pub(crate) async fn read_preparation(
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-struct Posting {
-    title: String,
+pub(super) struct Posting {
+    pub(super) title: String,
     description: String,
     responsibilities: Vec<String>,
     essential: Vec<String>,
@@ -70,19 +108,19 @@ struct Posting {
     terms: String,
     documents: Vec<String>,
     instructions: String,
-    channels: Vec<Source>,
+    pub(super) channels: Vec<Source>,
     notes: String,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-struct Source {
-    channel: Channel,
+pub(super) struct Source {
+    pub(super) channel: Channel,
     reason: String,
 }
 
 #[derive(Deserialize, Serialize, ToSchema, Hash, Eq, PartialEq)]
-enum Channel {
+pub(super) enum Channel {
     Internal,
     #[serde(rename = "Job boards")]
     Boards,
@@ -90,6 +128,17 @@ enum Channel {
     Networks,
     #[serde(rename = "Specialized recruitment firm")]
     Firm,
+}
+
+impl Channel {
+    pub(super) fn name(&self) -> &'static str {
+        match self {
+            Self::Internal => "Internal",
+            Self::Boards => "Job boards",
+            Self::Networks => "Professional networks",
+            Self::Firm => "Specialized recruitment firm",
+        }
+    }
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -153,12 +202,13 @@ pub(crate) async fn save_preparation(
         return Err(StatusCode::CONFLICT.into());
     }
     work.validate(&package.approved, submit)?;
+    let campaign = package.campaign.as_ref().map(|c| c.id);
     let verb = if submit { "submitted" } else { "saved" };
     let receipt = audit::append(
         &mut tx,
         NewEvent {
             actor: user.id,
-            campaign: None,
+            campaign,
             category: AuditCategory::Change,
             action: &format!("staffing_request.{kind}_{verb}"),
             resource_type: "staffing_request",
@@ -169,7 +219,11 @@ pub(crate) async fn save_preparation(
                 version + 1
             ),
             revision: Some(package.revision),
-            profile: ProfileAt::NotCreated,
+            // Edits build on the latest version, if one exists.
+            profile: package
+                .versions
+                .first()
+                .map_or(ProfileAt::NotCreated, |v| ProfileAt::Version(v.revision)),
             reason: None,
             source_event: Some(package.event_id),
         },
@@ -193,6 +247,18 @@ pub(crate) async fn save_preparation(
     .bind(submit)
     .execute(&mut *tx)
     .await?;
+    if submit {
+        package_version(
+            &mut tx,
+            id,
+            user.id,
+            &package.approved.job_title,
+            package.revision,
+            campaign,
+            receipt,
+        )
+        .await?;
+    }
     let result = load(&mut tx, id, &user).await?;
     tx.commit().await?;
     Ok(Json(result))

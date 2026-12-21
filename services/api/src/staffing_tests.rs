@@ -8,6 +8,9 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
+#[path = "staffing/launch_tests.rs"]
+mod launch;
+
 fn account_manager() -> Value {
     json!({
         "jobTitle": "Account Manager",

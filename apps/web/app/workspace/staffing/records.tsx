@@ -17,6 +17,7 @@ import {
 
 import { History, Time, fields, type Field } from "./history";
 import { lastActivity, nextStep, PreparationProgress } from "./tracker";
+import { launchStep } from "./launch-step";
 import { vacancyTotal } from "./schema";
 
 export const offline = "Doxa is unavailable. Try again shortly.";
@@ -30,7 +31,7 @@ function status(r: StaffingSummary | StaffingRecord) {
     draft: "Draft",
     submitted: (r.submission?.revision ?? 1) > 1 ? "Resubmitted" : "Submitted",
     clarification: "Clarification requested",
-    approved: "Approved",
+    approved: r.campaign_version ? "Campaign active" : "Approved",
     denied: "Denied",
   }[r.status];
 }
@@ -43,6 +44,8 @@ const next = {
 };
 function queueStep(r: StaffingRecord | StaffingSummary) {
   if (r.status !== "approved") return next[r.status];
+  const launch = launchStep(r);
+  if (launch) return launch;
   if (!r.posting_submitted_at)
     return r.posting_updated_at
       ? "Recruiter · Posting in progress"
@@ -212,7 +215,11 @@ export function RecordView({
         </span>
         {!manager && record.status === "approved" && (
           <a className="secondary" href={"/workspace?preparation=" + record.id}>
-            {update ? "View preparation" : "Open posting"}
+            {!update
+              ? "Open posting"
+              : record.launch_stage === "review"
+                ? "Review launch"
+                : "View preparation"}
           </a>
         )}
         {active && (
@@ -324,16 +331,16 @@ export function SubmittedRequests({
     denied: "Decided",
     draft: "",
   };
+  const group = (r: StaffingSummary) =>
+    r.launch_stage === "review" ? "Needs review" : groups[r.status];
   const rank = (r: StaffingSummary) =>
-    r.status === "submitted" ? 0 : r.status === "clarification" ? 1 : 2;
+    group(r) === "Needs review" ? 0 : r.status === "clarification" ? 1 : 2;
   const visible = records
-    ?.filter((r) => filter === "All" || groups[r.status] === filter)
+    ?.filter((r) => filter === "All" || group(r) === filter)
     .sort(
       (a, b) =>
         rank(a) - rank(b) ||
-        (a.status === "submitted"
-          ? a.target_date.localeCompare(b.target_date)
-          : 0),
+        (rank(a) === 0 ? a.target_date.localeCompare(b.target_date) : 0),
     );
   if (selected?.error)
     return (
@@ -370,7 +377,7 @@ export function SubmittedRequests({
         </div>
       ) : (
         <h2 className="my-5 font-semibold">
-          Approved needs · Prepare job postings
+          Approved needs · Postings and campaigns
         </h2>
       )}
       {busy && <p role="status">Opening request…</p>}

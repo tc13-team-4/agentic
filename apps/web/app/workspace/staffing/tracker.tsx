@@ -2,6 +2,7 @@ import { ArrowDownWideNarrow, ListFilter } from "lucide-react";
 import type { StaffingSummary, StaffingRecord } from "./store";
 
 import { Time } from "./history";
+import { launchStep } from "./launch-step";
 
 type Request = StaffingSummary | StaffingRecord;
 export function nextStep(r: Request) {
@@ -12,13 +13,16 @@ export function nextStep(r: Request) {
       return "Resume your draft";
     case "submitted":
       return "HR director · Review request";
-    case "approved":
+    case "approved": {
+      const launch = launchStep(r, true);
+      if (launch) return launch;
       if (!r.rubric_submitted_at)
         return r.rubric_updated_at
           ? "Resume your rubric"
           : "Prepare your rubric";
       if (!r.posting_submitted_at) return "Recruiter · Prepare posting";
       return "Ready for HR review";
+    }
     case "denied":
       return "Closed · Read decision";
   }
@@ -95,7 +99,11 @@ export function TrackerControls({
 }
 
 export function lastActivity(r: Request) {
-  return [r.rubric_updated_at, r.posting_updated_at].reduce<string>(
+  return [
+    r.rubric_updated_at,
+    r.posting_updated_at,
+    r.launch_changed_at,
+  ].reduce<string>(
     (latest, at) => (at && Date.parse(at) > Date.parse(latest) ? at : latest),
     r.updated_at,
   );
@@ -142,7 +150,9 @@ export function PreparationProgress({ record: r }: { record: StaffingRecord }) {
       </ul>
       <a className="secondary mt-2" href={"/workspace?preparation=" + r.id}>
         {r.rubric_submitted_at
-          ? "View rubric"
+          ? r.launch_stage
+            ? "View rubric and versions"
+            : "View rubric"
           : r.rubric_updated_at
             ? "Resume rubric"
             : "Prepare rubric"}

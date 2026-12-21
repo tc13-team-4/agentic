@@ -1,3 +1,5 @@
+mod launch;
+pub(crate) use launch::*;
 mod preparation;
 pub(crate) use preparation::*;
 mod review;
@@ -91,6 +93,13 @@ struct PreparationActivity {
     posting_submitted_at: Option<DateTime<Utc>>,
     rubric_updated_at: Option<DateTime<Utc>>,
     rubric_submitted_at: Option<DateTime<Utc>>,
+    /// Missing until both parts reach HR as a launch version.
+    launch_stage: Option<LaunchStage>,
+    launch_version: Option<i32>,
+    launch_changed_at: Option<DateTime<Utc>>,
+    campaign_reference: Option<String>,
+    /// The approved version the campaign uses.
+    campaign_version: Option<i32>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -662,6 +671,15 @@ pub(crate) fn routes() -> Router<AppState> {
         .route(
             "/v1/staffing-requests/{id}/preparation",
             get(read_preparation).put(save_preparation),
+        )
+        .route("/v1/staffing-requests/{id}/launch", post(launch_campaign))
+        .route(
+            "/v1/staffing-requests/{id}/launch/review",
+            post(review_launch),
+        )
+        .route(
+            "/v1/staffing-requests/{id}/launch/revisions",
+            post(revise_launch),
         )
         .layer(DefaultBodyLimit::max(256 * 1024))
 }
