@@ -11,6 +11,9 @@ use tower::ServiceExt;
 #[path = "staffing/launch_tests.rs"]
 mod launch;
 
+#[path = "applications_tests.rs"]
+mod applications;
+
 fn account_manager() -> Value {
     json!({
         "jobTitle": "Account Manager",

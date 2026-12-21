@@ -1,3 +1,4 @@
+mod applications;
 mod audit;
 mod inbox;
 mod staffing;
@@ -124,7 +125,7 @@ impl Modify for AuthScheme {
 }
 
 #[derive(OpenApi)]
-#[openapi(paths(me, account, inbox::list, audit::events, audit::event, audit::filters, audit::campaigns, audit::campaign, staffing::list_staffing, staffing::read_staffing, staffing::save_staffing, staffing::submit_staffing, staffing::review_staffing, staffing::read_preparation, staffing::save_preparation, staffing::review_launch, staffing::revise_launch, staffing::launch_campaign), components(schemas(Identity, Role)), modifiers(&AuthScheme), security(("bearer" = [])))]
+#[openapi(paths(me, account, inbox::list, audit::events, audit::event, audit::filters, audit::campaigns, audit::campaign, staffing::list_staffing, staffing::read_staffing, staffing::save_staffing, staffing::submit_staffing, staffing::review_staffing, staffing::read_preparation, staffing::save_preparation, staffing::review_launch, staffing::revise_launch, staffing::launch_campaign, applications::list_campaigns, applications::campaign_applications, applications::open_document), components(schemas(Identity, Role)), modifiers(&AuthScheme), security(("bearer" = [])))]
 struct Contract;
 
 async fn health(State(state): State<AppState>) -> StatusCode {
@@ -142,6 +143,7 @@ fn app(state: AppState) -> Router {
         .route("/v1/inbox", get(inbox::list))
         .route("/v1/accounts/{id}", get(account))
         .merge(audit::routes())
+        .merge(applications::routes())
         .merge(staffing::routes())
         .with_state(state)
 }
@@ -151,6 +153,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if env::args().nth(1).as_deref() == Some("--openapi") {
         println!("{}", Contract::openapi().to_json()?);
         return Ok(());
+    }
+    if env::args().nth(1).as_deref() == Some("import") {
+        return import().await;
     }
     let state = AppState {
         inbox_delay_minutes: env::var("DOXA_INBOX_DELAY_MINUTES")
@@ -171,6 +176,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;
     axum::serve(listener, app(state)).await?;
+    Ok(())
+}
+
+/// Files existing applications from the CV archive. Prints counts and source IDs
+/// only. Exits with 1 when sources need attention and 2 when nothing could run.
+async fn import() -> Result<(), Box<dyn std::error::Error>> {
+    let stop = |message: &str| -> ! {
+        eprintln!("{message}");
+        std::process::exit(2)
+    };
+    let options = applications::import::Options::parse(env::args().skip(2))
+        .unwrap_or_else(|message| stop(&message));
+    let db = PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&env::var("DATABASE_URL")?)
+        .await?;
+    let report = applications::import::run(&db, &options)
+        .await
+        .unwrap_or_else(|message| stop(&format!("Nothing was imported. {message}")));
+    println!("{}", serde_json::to_string_pretty(&report.summary())?);
+    if report.problems() {
+        std::process::exit(1);
+    }
     Ok(())
 }
 
