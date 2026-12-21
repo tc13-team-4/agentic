@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Wordmark, EmptyState } from "@doxa/ui";
 import type { components } from "@doxa/api-client";
 import { roles } from "../roles";
+import { ThemeToggle } from "../theme-toggle";
 import Sidebar from "./sidebar";
 import Requests from "./staffing/requests";
 import AuditLink from "./audit/nav-link";
@@ -75,7 +76,10 @@ export default function WorkspaceView({
               {user.department && " · " + user.department}
             </span>
           </div>
-          {logout}
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            {logout}
+          </div>
         </div>
         {children ? (
           children

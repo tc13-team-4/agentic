@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { identity, demoEnabled, staffingRequests } from "../session";
 import { signOut } from "../actions";
 import { isRole } from "../roles";
+import { ThemeToggle } from "../theme-toggle";
 import WorkspaceView from "./workspace-view";
 
 export default async function Workspace() {
@@ -20,6 +21,7 @@ export default async function Workspace() {
   if (typeof user === "string" || !isRole(user.role))
     return (
       <main className="entry">
+        <ThemeToggle />
         <div>
           <Wordmark />
           <h1>Workspace unavailable</h1>

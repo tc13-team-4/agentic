@@ -1,0 +1,107 @@
+/* Shared color tokens as light-dark(light, dark). The system decides until
+   data-theme records the user's choice. */
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces */
+  --page: light-dark(#ffffff, #13141b);
+  --surface: light-dark(#ffffff, #1e1f2a);
+  --wash: light-dark(#f8f8fb, #191a23);
+  --hover: light-dark(#ededf3, #2b2c3a);
+  --backdrop: light-dark(#14132c52, #000000a6);
+  --shadow: light-dark(#1819231a, #00000066);
+  --shadow-soft: light-dark(#1717270a, #00000033);
+
+  /* Text and icons */
+  --ink: light-dark(#181923, #ececf3);
+  --muted: light-dark(#636573, #a9abba);
+  --placeholder: light-dark(#6f7080, #9a9cad);
+  --faint: light-dark(#91919f, #85879a);
+
+  /* Lines. --control outlines form fields; --outline is for labelled buttons. */
+  --line: light-dark(#e3e3e9, #30313f);
+  --outline: light-dark(#d8d8e2, #434557);
+  --control: light-dark(#8b8b9a, #797b90);
+  --control-hover: light-dark(#6f7080, #a9abba);
+
+  /* Accent. Text on --accent uses --on-accent, never white. */
+  --accent: light-dark(#4436b9, #b1a8fa);
+  --accent-hover: light-dark(#362c92, #c8c1ff);
+  --on-accent: light-dark(#ffffff, #17142e);
+  --accent-wash: light-dark(#f5f4ff, #262540);
+  --accent-outline: light-dark(#dcd9f4, #45427a);
+  --selected: light-dark(#ebe9fb, #2b2951);
+  --on-selected: light-dark(#382d97, #cbc5ff);
+
+  /* Badges and highlights */
+  --badge: light-dark(#eef2ff, #292849);
+  --badge-hover: light-dark(#e0e7ff, #3a3867);
+  --on-badge: light-dark(#1e1a4d, #dedaff);
+
+  /* Errors and warnings */
+  --danger: light-dark(#a2242b, #ff9da0);
+  --danger-strong: light-dark(#c10007, #ff8a8e);
+  --danger-wash: light-dark(#fef2f2, #3a1f26);
+  --warning: light-dark(#864508, #f2c37e);
+  --warning-wash: light-dark(#fff8eb, #302717);
+  --warning-line: light-dark(#e6ac57, #b98235);
+
+  /* Keyboard focus */
+  --focus: light-dark(#8275e9, #a197f5);
+  --focus-soft: light-dark(#e0e7ff, #3a3867);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* Outranks the page colors in Next.js's built-in error pages. */
+:root body {
+  background: var(--page);
+  color: var(--ink);
+}
+@layer base {
+  dialog {
+    background: var(--surface);
+    color: var(--ink);
+  }
+  ::placeholder {
+    color: var(--placeholder);
+  }
+}
+
+.theme-toggle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 7px;
+  color: var(--muted);
+}
+.theme-toggle:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.theme-toggle:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.theme-toggle select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  cursor: pointer;
+  opacity: 0;
+}
+.entry {
+  position: relative;
+}
+.entry .theme-toggle {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+}

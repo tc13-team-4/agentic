@@ -291,7 +291,7 @@ export default function Requests({
               <h1>
                 {saved?.version ? "Staffing request" : "New staffing request"}
               </h1>
-              <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-1 text-xs font-medium text-(--accent)">
+              <span className="inline-flex items-center gap-1 rounded-md bg-(--badge) px-2 py-1 text-xs font-medium text-(--accent)">
                 {persisted ? (
                   <span aria-live="polite">
                     {busy === "save"

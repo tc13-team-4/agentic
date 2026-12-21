@@ -42,7 +42,7 @@ export function Vacancies() {
           />
           <button
             type="button"
-            className="grid size-10 place-items-center rounded-md text-(--muted) hover:bg-red-50 hover:text-red-700 disabled:invisible"
+            className="grid size-10 place-items-center rounded-md text-(--muted) hover:bg-(--danger-wash) hover:text-(--danger-strong) disabled:invisible"
             aria-label={`Remove location ${index + 1}`}
             disabled={fields.length === 1}
             onClick={() => {
