@@ -306,6 +306,7 @@ test("HR clarifies a skill, compares the reply and releases only approved needs"
   await click(hr, "Ask about Essential skills");
   await hr.getByLabel("Question for manager").fill(question);
   await click(hr, "Send question");
+  await expect(hr.getByRole("dialog")).not.toBeVisible();
   await expect(hr.getByText(question, { exact: true })).toBeVisible();
   const recruiter = await as(browser, "Recruiter");
   await expect(row(recruiter, title)).toHaveCount(0);
@@ -343,6 +344,7 @@ test("HR clarifies a skill, compares the reply and releases only approved needs"
   await click(hr, "Approve");
   await hr.getByLabel("Rationale").fill("New contracts justify three hires.");
   await click(hr, "Confirm approval");
+  await expect(hr.getByRole("dialog")).not.toBeVisible();
   await expect(
     hr.getByText("New contracts justify three hires."),
   ).toBeVisible();
@@ -373,6 +375,7 @@ test("HR clarifies a skill, compares the reply and releases only approved needs"
   await click(hr, "Deny");
   await hr.getByLabel("Rationale").fill("Budget already allocated.");
   await click(hr, "Confirm denial");
+  await expect(hr.getByRole("dialog")).not.toBeVisible();
   await expect(hr.getByText("Budget already allocated.")).toBeVisible();
   await page.reload();
   await row(page, denied).click();
