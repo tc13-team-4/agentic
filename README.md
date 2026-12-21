@@ -24,6 +24,16 @@ Install Node 24+, pnpm 12.30.1, stable Rust with Cargo, uv, Python 3.12+ and the
 
 With demo mode disabled, provision an Auth account and link its UUID to a role in `doxa.accounts` through a trusted admin connection. Managers also require a department. The app has no public registration. The sign-in cookie expires with the access token. Sign in again after expiry.
 
+## Tracking and preparation
+
+Apply `20261221000500_preparations.sql` after the staffing review migration before deploying the API. Existing handoffs require no backfill.
+
+Managers can filter **My requests** and open a dated history with counts by site. A request for clarification remains active. Private changes reach HR only on resubmission. Denial closes the request.
+
+Approval pins both workspaces to one staffing revision. The first recruiter to save the posting owns it. The manager starts with a copy of the approved preliminary grid or a blank rubric. Each author can save independently, preview and submit. Essential skills require coverage. N/A is reserved for an assessor who cannot observe a skill. HR can read submitted work. Once both submissions are in, the package is ready for HR review. Launch authorization and publication remain out of scope.
+
+Run `pnpm exec playwright test tests/e2e/handoff.spec.ts --workers=1` against the seeded application for both completion orders and denial. No Qwen credentials are needed.
+
 ## Internal inbox
 
 Open **Inbox** to see work awaiting your role. Set `DOXA_INBOX_DELAY_MINUTES` on Axum to the number of minutes before an item shows a reminder (default 1440, zero for immediate reminders). This uses the original submission or review timestamp. Editing a private draft leaves that clock intact. A reminder marks the existing action and sends no external messages.
