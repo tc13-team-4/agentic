@@ -153,6 +153,7 @@ export function RecordView({
           : (result.error ?? offline),
       );
     dialog.current?.close();
+    setMessage("");
     update?.(result.record);
     window.scrollTo(0, 0);
   }
