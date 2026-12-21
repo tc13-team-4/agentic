@@ -1,0 +1,245 @@
+.identity .assistant-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  color: var(--accent);
+  border: 1px solid var(--accent-outline);
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.identity .assistant-trigger span {
+  display: inline;
+  color: inherit;
+  font-size: inherit;
+}
+.assistant-trigger:hover,
+.assistant-trigger[aria-expanded="true"] {
+  background: var(--accent-wash);
+}
+.assistant {
+  position: sticky;
+  top: 0;
+  flex: none;
+  align-self: flex-start;
+  margin: 0;
+  width: 380px;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border-left: 1px solid var(--line);
+  font-size: 14px;
+}
+.assistant:modal {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  border: none;
+}
+body:has(.assistant:modal) {
+  overflow: hidden;
+}
+.assistant-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.assistant-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 76px;
+  padding: 0 12px 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+.assistant-head strong {
+  margin-right: auto;
+  font-size: 16px;
+}
+.assistant-head .quiet {
+  min-width: 38px;
+}
+.assistant-log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.assistant-user {
+  align-self: flex-end;
+  max-width: 92%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--badge);
+  white-space: pre-wrap;
+}
+.assistant-reply {
+  display: grid;
+  gap: 12px;
+  line-height: 1.55;
+}
+.assistant-reply > div {
+  white-space: pre-line;
+}
+.assistant-options {
+  display: grid;
+  gap: 8px;
+}
+.assistant-options .choice {
+  width: 100%;
+  text-align: left;
+}
+.assistant-options .choice span {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
+.assistant-options .choice:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.assistant-link {
+  color: var(--accent);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.assistant-foot {
+  padding: 16px;
+  border-top: 1px solid var(--line);
+}
+.assistant-foot form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--control);
+  border-radius: 8px;
+}
+.assistant-foot form:focus-within {
+  border-color: var(--accent);
+}
+.assistant-foot textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 4px;
+  resize: none;
+  outline: none;
+  font-size: 14px;
+}
+.assistant-foot form button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.assistant-foot form button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.assistant-foot p {
+  margin-top: 8px;
+  font-size: 12px;
+}
+.action-card {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--outline);
+  border-radius: 8px;
+}
+.action-card h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.action-facts {
+  display: grid;
+  gap: 4px;
+}
+.action-facts > div {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+}
+.action-facts dt {
+  color: var(--muted);
+}
+.action-card > ul {
+  display: grid;
+  gap: 10px;
+  padding: 10px 0;
+  border-block: 1px solid var(--line);
+}
+.action-card li strong {
+  font-weight: 600;
+}
+.action-values {
+  display: grid;
+  grid-template-columns: 1fr 14px 1fr;
+  gap: 8px;
+  white-space: pre-line;
+}
+.action-values svg {
+  margin-top: 4px;
+  color: var(--muted);
+}
+.action-before {
+  color: var(--muted);
+}
+.action-note {
+  padding: 8px 10px;
+  color: var(--warning);
+  background: var(--warning-wash);
+  border-left: 2px solid var(--warning-line);
+}
+.action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.action-buttons button:disabled {
+  opacity: 0.5;
+}
+.action-result {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+p.action-result {
+  color: var(--ink);
+  font-weight: 500;
+}
+.action-result[role="alert"] p {
+  color: inherit;
+}
+@media (max-width: 1050px) {
+  .assistant-foot textarea {
+    font-size: 16px;
+  }
+}
+@media (max-width: 760px) {
+  .identity .assistant-trigger span {
+    display: none;
+  }
+}
+/* On a narrow phone the controls take their own row under the name. */
+@media (max-width: 480px) {
+  .identity:has(.assistant-trigger) {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+  .identity:has(.assistant-trigger) > div:first-of-type {
+    flex-basis: 100%;
+  }
+  .identity .assistant-trigger {
+    order: 2;
+  }
+}

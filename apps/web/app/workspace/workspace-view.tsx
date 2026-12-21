@@ -17,6 +17,7 @@ import { SubmittedRequests } from "./staffing/records";
 import type { Result, StaffingRecord, StaffingSummary } from "./staffing/store";
 import CommandPalette from "./commands/command-palette";
 import type { Loaded } from "./commands/load";
+import { AssistantButton, AssistantPanel } from "./assistant/panel";
 import { useRequestView } from "./use-request-view";
 
 export default function WorkspaceView({
@@ -29,6 +30,7 @@ export default function WorkspaceView({
   requests,
   selected,
   commands,
+  assistant,
 }: {
   user: Omit<components["schemas"]["Identity"], "id">;
   viewer?: string;
@@ -40,6 +42,8 @@ export default function WorkspaceView({
   selected?: Result;
   requests?: StaffingSummary[] | null;
   commands?: () => Promise<Loaded>;
+  /** The signed-in account ID when the assistant is available. */
+  assistant?: string;
 }) {
   const { label, title, Icon, empty, note } = roles[user.role];
   const [requestOpen, setRequestOpen] = useRequestView(home);
@@ -113,6 +117,7 @@ export default function WorkspaceView({
       <main className="content">
         <div className="identity">
           {commands && <CommandPalette load={commands} />}
+          {assistant && <AssistantButton />}
           <div>
             <strong>{user.display_name}</strong>
             <span>
@@ -153,6 +158,16 @@ export default function WorkspaceView({
           </div>
         )}
       </main>
+      {assistant && (
+        <AssistantPanel
+          owner={assistant}
+          hint={
+            user.role === "manager"
+              ? "Ask where a request stands, or describe a change to one of your drafts. You review every change before it is saved."
+              : "Ask where a submitted request stands. Decisions stay in the workspace."
+          }
+        />
+      )}
     </div>
   );
 }

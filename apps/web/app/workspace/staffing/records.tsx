@@ -7,6 +7,7 @@ import { useState, useRef, useTransition } from "react";
 import { ArrowLeft, ChevronRight, Check, X } from "lucide-react";
 import { EmptyState } from "@doxa/ui";
 import { roles } from "../../roles";
+import { useLinkedRequest } from "../use-linked-request";
 import { Review } from "./review";
 import {
   reviewRequest,
@@ -345,6 +346,16 @@ export function SubmittedRequests({
         <p role="alert">{selected.error}</p>
       </div>
     );
+    window.scrollTo(0, 0);
+  }
+  async function open(id: string) {
+    setBusy(true);
+    const result = await attempt(loadRequest(id));
+    setBusy(false);
+    setError(result.error ?? "");
+    if (result.record) show(result.record);
+  }
+  useLinkedRequest(open);
   if (record)
     return (
       <RecordView
@@ -380,11 +391,7 @@ export function SubmittedRequests({
           Staffing requests could not be loaded. Refresh to try again.
         </p>
       ) : visible.length ? (
-        <RecordList
-          records={visible}
-          disabled={() => busy}
-          open={(id) => navigate(() => router.push("/workspace?request=" + id))}
-        />
+        <RecordList records={visible} disabled={() => busy} open={open} />
       ) : (
         <EmptyState title={filter === "All" ? empty : "No matching requests"}>
           {filter === "All" ? note : "Choose All to see other requests."}
