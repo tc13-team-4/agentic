@@ -50,7 +50,7 @@ impl Launch {
         self.api.call(user, "PUT", &path, Some(body)).await.0
     }
 
-    async fn write_posting(&self, version: i32, posting: Value) -> u16 {
+    pub(super) async fn write_posting(&self, version: i32, posting: Value) -> u16 {
         let body = json!({"version":version,"submit":true,"posting":posting});
         self.write(self.recruiter, body).await
     }
@@ -70,7 +70,7 @@ impl Launch {
         self.post(self.recruiter, "", body).await
     }
 
-    async fn revise(&self, user: Uuid, revision: i32) -> u16 {
+    pub(super) async fn revise(&self, user: Uuid, revision: i32) -> u16 {
         let body = json!({"revision":revision,"reason":"New contract terms"});
         self.post(user, "/revisions", body).await.0
     }

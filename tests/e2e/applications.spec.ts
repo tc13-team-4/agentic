@@ -122,9 +122,10 @@ test("the recruiter opens imported applications and their private files", async 
   await expect(row("CV-9003")).toContainText("File missing");
   await expect(documentLink(recruiter, "CV-9003.pdf")).toHaveCount(0);
 
-  const href = await documentLink(recruiter, "CV-9001.pdf").getAttribute(
-    "href",
-  );
+  await recruiter.getByRole("link", { name: "CV-9001", exact: true }).click();
+  const href = await recruiter
+    .getByRole("link", { name: "Open in a new tab" })
+    .getAttribute("href");
   const opened = await recruiter.request.get(href!);
   expect(opened.status()).toBe(200);
   expect(opened.headers()["content-type"]).toBe("application/pdf");
