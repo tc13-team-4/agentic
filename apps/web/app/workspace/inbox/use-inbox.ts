@@ -24,10 +24,10 @@ export function useInbox(viewer: string | undefined, open: boolean) {
       source = undefined;
       clearTimeout(timer);
       pending?.abort();
+      pending = undefined;
     }
     async function refresh() {
-      pending?.abort();
-      refreshAfter = Infinity;
+      if (pending) return;
       const controller = (pending = new AbortController());
       try {
         const response = await fetch(feed, {
@@ -56,6 +56,8 @@ export function useInbox(viewer: string | undefined, open: boolean) {
           refreshAfter = 0;
           setSnapshot(null);
         }
+      } finally {
+        if (pending === controller) pending = undefined;
       }
     }
     function fallback() {
