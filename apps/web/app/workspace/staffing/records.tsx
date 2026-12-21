@@ -128,6 +128,7 @@ export function RecordView({
   manager,
   close,
   update,
+  preparationRole = "manager",
 }: {
   record: StaffingRecord;
   manager?: boolean;
