@@ -1,10 +1,18 @@
 import Link from "next/link";
 import { EmptyState, Field, Input } from "@doxa/ui";
-import { auditApi, author, campaign, phrase, profile } from "./api";
-import { read, record, when } from "./api";
-import { Failure, Frame } from "./frame";
+import { auditApi, read } from "./api";
+import { Event } from "./event";
+import { phrase } from "./format";
+import { Failure } from "./failure";
+import { Frame } from "./frame";
 
 const fields = ["campaign", "actor", "event", "record", "from", "to"] as const;
+
+/** The period only identifies events when both of its ends are set. */
+function history({ campaign, from, to }: Record<string, string>) {
+  const range = from && to ? "?" + new URLSearchParams({ from, to }) : "";
+  return `/workspace/audit/campaigns/${campaign}${range}`;
+}
 
 export default async function AuditTimeline({
   searchParams,
@@ -106,34 +114,17 @@ export default async function AuditTimeline({
         </EmptyState>
       ) : (
         <>
-          <p className="pt-5 text-sm">Newest first, in Algiers time.</p>
+          <div className="flex flex-wrap justify-between gap-x-6 gap-y-2 pt-5 text-sm">
+            <p>Newest first, in Algiers time.</p>
+            {query.campaign && (
+              <a className="audit-link" href={history(query)}>
+                Open campaign history
+              </a>
+            )}
+          </div>
           <ol className="audit-events" aria-label="Recorded events">
             {page.data.events.map((event) => (
-              <li key={event.id}>
-                <time dateTime={event.occurred_at}>{when(event)}</time>
-                <div>
-                  <h2>
-                    <a
-                      className="audit-link"
-                      href={"/workspace/audit/" + event.id}
-                    >
-                      {phrase(event.action)}
-                    </a>
-                  </h2>
-                  <div className="audit-meta">
-                    {record(event)}
-                    {event.revision && `, revision ${event.revision}`} ·{" "}
-                    {campaign(event)}
-                  </div>
-                  <div className="audit-meta">
-                    {phrase(event.category)} · {author(event)} · Job profile:{" "}
-                    {profile(event)}
-                  </div>
-                  <p className="audit-reason mt-2">
-                    {event.reason ?? "No reason recorded"}
-                  </p>
-                </div>
-              </li>
+              <Event key={event.id} event={event} />
             ))}
           </ol>
           <div className="flex justify-between py-6">
