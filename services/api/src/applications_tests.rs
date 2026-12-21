@@ -395,7 +395,8 @@ async fn documents_open_only_for_their_campaign_readers_and_active_assignments()
         (b.launch.recruiter, url(&app_a, &doc_a), 404),
         // A manager without a question addressed to them gets nothing either.
         (api.account("manager").await, url(&app_a, &doc_a), 404),
-        (candidate, url(&app_a, &doc_a), 403),
+        // Another candidate gets nothing either.
+        (api.account("candidate").await, url(&app_a, &doc_a), 404),
         (api.account("coordinator").await, url(&app_a, &doc_a), 403),
     ] {
         let (status, _, body) = get(api, user, &path).await;
@@ -451,3 +452,6 @@ async fn documents_open_only_for_their_campaign_readers_and_active_assignments()
             .all(|e| e.1 == "CV-0101 · CV opened" && e.2.is_none())
     );
 }
+
+#[path = "candidate_tests.rs"]
+mod candidate;
