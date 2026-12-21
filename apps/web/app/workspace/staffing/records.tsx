@@ -31,7 +31,12 @@ function status(r: StaffingSummary | StaffingRecord) {
     draft: "Draft",
     submitted: (r.submission?.revision ?? 1) > 1 ? "Resubmitted" : "Submitted",
     clarification: "Clarification requested",
-    approved: r.campaign_version ? "Campaign active" : "Approved",
+    approved:
+      r.launch_stage === "closed"
+        ? "Campaign closed"
+        : r.campaign_version
+          ? "Campaign active"
+          : "Approved",
     denied: "Denied",
   }[r.status];
 }

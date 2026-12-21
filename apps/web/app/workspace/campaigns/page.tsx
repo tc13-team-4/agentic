@@ -3,6 +3,7 @@ import { EmptyState } from "@doxa/ui";
 import Link from "next/link";
 import { auditApi, read } from "../audit/api";
 import { Frame } from "../audit/frame";
+import { CampaignState } from "./closure";
 import { CampaignFailure } from "./failure";
 
 export default async function CampaignsPage() {
@@ -32,6 +33,7 @@ export default async function CampaignsPage() {
                 {campaign.applications} applications
                 {campaign.incomplete > 0 &&
                   ` · ${campaign.incomplete} incomplete`}
+                <CampaignState closedAt={campaign.closed_at} />
               </span>
             </li>
           ))}

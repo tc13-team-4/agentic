@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { auditApi, read } from "../../audit/api";
 import { Frame } from "../../audit/frame";
+import { CampaignState } from "../closure";
 import { CampaignFailure } from "../failure";
 import { InquiryCell } from "../inquiry";
 import {
@@ -117,6 +118,11 @@ export default async function CampaignApplicationsPage({
       <p className="campaign-meta">
         {campaign.reference} · Current profile V{campaign.profile_version} ·{" "}
         {campaign.applications} applications · {campaign.incomplete} incomplete
+        <CampaignState closedAt={campaign.closed_at} />
+        {" · "}
+        <Link className="audit-link" href={path + "/closure"}>
+          {campaign.closed_at ? "Closure record" : "Close without finalists"}
+        </Link>
       </p>
       {!campaign.applications ? (
         <div role="status">
@@ -192,7 +198,7 @@ export default async function CampaignApplicationsPage({
               </Link>
             </div>
           </form>
-          <Screening campaign={id} enabled={recruiter}>
+          <Screening campaign={id} enabled={recruiter && !campaign.closed_at}>
             <div className={"campaign-review" + (open ? " is-open" : "")}>
               <section className="campaign-results" aria-label="Applications">
                 {!total ? (

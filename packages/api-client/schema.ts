@@ -174,7 +174,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Active campaigns whose applications the caller can open. */
+        /** Active and closed campaigns whose applications the caller can open. */
         get: operations["list_campaigns"];
         put?: never;
         post?: never;
@@ -211,6 +211,72 @@ export interface paths {
         /** One page of the campaign's applications. */
         get: operations["browse_applications"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/campaigns/{id}/closure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where closing the campaign without finalists stands. HR, the request's
+         *     manager and the campaign's recruiter.
+         */
+        get: operations["read_closure"];
+        put?: never;
+        /**
+         * Records the closure of a jointly approved no-hire. HR only, with both
+         *     approvals on the latest version and screening still closable. The campaign
+         *     is then closed for good.
+         */
+        post: operations["close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/campaigns/{id}/closure/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approves the latest proposal version for the caller's side: HR, or the
+         *     request's manager. Each side approves a version once.
+         */
+        post: operations["approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/campaigns/{id}/closure/proposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Proposes closing every unfilled vacancy without a hire, or changes the
+         *     proposal. Each change is a new version, and approvals of the previous one
+         *     are voided. HR or the request's manager, from the version they saw.
+         */
+        put: operations["propose"];
         post?: never;
         delete?: never;
         options?: never;
@@ -576,6 +642,8 @@ export interface components {
         };
         /** @enum {string} */
         ApplicationStatus: "received" | "deferred" | "shortlisted" | "rejected" | "forwarded";
+        /** @enum {string} */
+        Approver: "hr" | "manager";
         AuditActor: {
             /** Format: uuid */
             id: string;
@@ -679,6 +747,25 @@ export interface components {
             applications: components["schemas"]["Application"][];
             campaign: components["schemas"]["CampaignSummary"];
         };
+        /**
+         * @description Where closing without finalists stands. The recruiter sees the summary and
+         *     the closure, never the proposal or its reason.
+         */
+        CampaignClosure: {
+            campaign: components["schemas"]["ClosureCampaign"];
+            /** @description The caller's role has not approved the latest version yet. */
+            can_approve: boolean;
+            can_close: boolean;
+            can_propose: boolean;
+            closure?: null | components["schemas"]["ClosureRecord"];
+            proposal?: null | components["schemas"]["NoHireProposal"];
+            summary: components["schemas"]["ScreeningSummary"];
+            /**
+             * Format: int32
+             * @description Vacancies of the approved request.
+             */
+            vacancies: number;
+        };
         /** @description The questions on a campaign's applications, oldest first. */
         CampaignInquiries: {
             /** @description The caller is the campaign's recruiter and can ask a question. */
@@ -688,6 +775,11 @@ export interface components {
         CampaignSummary: {
             /** Format: int64 */
             applications: number;
+            /**
+             * Format: date-time
+             * @description Set once the campaign closed. A closed campaign is not active.
+             */
+            closed_at?: string | null;
             /** Format: uuid */
             id: string;
             /** Format: int64 */
@@ -723,6 +815,29 @@ export interface components {
         };
         /** @enum {string} */
         Channel: "Internal" | "Job boards" | "Professional networks" | "Specialized recruitment firm";
+        ClosureCampaign: {
+            /**
+             * Format: date-time
+             * @description Set once the campaign is closed. It never reopens.
+             */
+            closed_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            profile_version: number;
+            reference: string;
+            title: string;
+        };
+        ClosureRecord: {
+            /** Format: date-time */
+            closed_at: string;
+            closed_by: string;
+            /**
+             * Format: int32
+             * @description The proposal version it applied.
+             */
+            version: number;
+        };
         Criterion: {
             anchors: string[];
             criterion: string;
@@ -789,9 +904,14 @@ export interface components {
             viewer: string;
         };
         /** @enum {string} */
-        InboxAction: "review" | "clarify" | "posting" | "rubric" | "launch" | "activate" | "inquiry";
+        InboxAction: "review" | "clarify" | "posting" | "rubric" | "launch" | "activate" | "inquiry" | "no_hire" | "close";
         InboxItem: {
             action: components["schemas"]["InboxAction"];
+            /**
+             * Format: uuid
+             * @description The campaign, for a `no_hire` or `close` item.
+             */
+            campaign?: string | null;
             department: string;
             /**
              * Format: uuid
@@ -898,7 +1018,7 @@ export interface components {
             revision: number;
         };
         /** @enum {string} */
-        LaunchStage: "review" | "returned" | "revising" | "approved" | "active";
+        LaunchStage: "review" | "returned" | "revising" | "approved" | "active" | "closed";
         /** @description One submitted version. Contents are limited to their author and HR. */
         LaunchVersion: {
             decision?: null | components["schemas"]["LaunchDecision"];
@@ -920,6 +1040,30 @@ export interface components {
         };
         /** @enum {string} */
         Method: "Interview" | "Role-play" | "Case study" | "Work sample" | "Technical test";
+        NoHireApproval: {
+            /** Format: date-time */
+            at: string;
+            by: string;
+            role: components["schemas"]["Approver"];
+        };
+        NoHireProposal: {
+            /** @description Approvals of this version only. */
+            approvals: components["schemas"]["NoHireApproval"][];
+            /** Format: date-time */
+            proposed_at: string;
+            proposed_by: string;
+            reason: string;
+            /**
+             * Format: int32
+             * @description Vacancies left unfilled.
+             */
+            vacancies: number;
+            /**
+             * Format: int32
+             * @description Send it back to approve, change or close.
+             */
+            version: number;
+        };
         Opening: {
             location?: string | null;
             /** @description The public campaign reference. */
@@ -987,6 +1131,15 @@ export interface components {
             rubric?: components["schemas"]["Criterion"][] | null;
             submit: boolean;
             /** Format: int32 */
+            version: number;
+        };
+        ProposalInput: {
+            /** @description Why nobody is hired. 1 to 2000 characters. */
+            reason: string;
+            /**
+             * Format: int32
+             * @description The proposal version the caller saw, 0 when there was none.
+             */
             version: number;
         };
         QuestionInput: {
@@ -1086,6 +1239,30 @@ export interface components {
         };
         /** @enum {string} */
         ScreeningOutcome: "deferred" | "shortlisted" | "rejected";
+        /**
+         * @description Screening as it stands. Closing without finalists needs `closable`: every
+         *     application rejected, or none at all.
+         */
+        ScreeningSummary: {
+            closable: boolean;
+            /** Format: int64 */
+            deferred: number;
+            /** Format: int64 */
+            forwarded: number;
+            /** Format: int64 */
+            received: number;
+            /** Format: int64 */
+            rejected: number;
+            /** Format: int64 */
+            shortlisted: number;
+            /** Format: int64 */
+            total: number;
+            /**
+             * Format: int64
+             * @description Received, deferred or shortlisted, and not forwarded.
+             */
+            unresolved: number;
+        };
         /** @description The selected application and where it sits in the filtered order. */
         SelectedApplication: {
             application: components["schemas"]["Application"];
@@ -1182,6 +1359,13 @@ export interface components {
             /** Format: int64 */
             count: number;
             /** Format: int32 */
+            version: number;
+        };
+        VersionInput: {
+            /**
+             * Format: int32
+             * @description The proposal version being approved or closed.
+             */
             version: number;
         };
     };
@@ -1839,6 +2023,252 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_closure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignClosure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignClosure"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignClosure"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    propose: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignClosure"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
