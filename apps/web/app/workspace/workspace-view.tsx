@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Mail } from "lucide-react";
@@ -76,6 +77,7 @@ export default function WorkspaceView({
         href={home}
         onClick={(event) => {
           if (
+            children ||
             user.role !== "manager" ||
             inboxOpen ||
             event.metaKey ||
@@ -96,7 +98,9 @@ export default function WorkspaceView({
         <Icon size={18} />
         <span>{title}</span>
       </a>
-      {user.role === "hr" && <AuditLink current={!!children} />}
+      {user.role === "hr" && (
+        <AuditLink current={pathname === "/workspace/audit"} />
+      )}
     </nav>
   );
   return (

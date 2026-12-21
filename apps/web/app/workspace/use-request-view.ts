@@ -9,7 +9,7 @@ export function useRequestView(home: string, clarification?: string) {
     params.get("view") === requestView ||
     (!!clarification && params.get("request") === clarification);
   function setOpen(value: boolean) {
-    if (value !== open)
+    if (value !== open || params.has("request"))
       window.history.pushState(
         null,
         "",

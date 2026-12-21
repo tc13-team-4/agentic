@@ -5,6 +5,7 @@ SELECT r.id, r.status, r.version, r.updated_at,
          then r.draft else v.content end as content,
     case when $1::uuid is null or $4 then '[]'::jsonb else (
     select coalesce(jsonb_agg(jsonb_build_object(
+    'submitted_at',original.submitted_at,
     'field',h.field,'before',case when h.field is not null then original.content end,'after',revised.content,
     'reply',answer.reason,'replied_at',answer.occurred_at,'replied_by',answer.actor_name,
     'revision',e.revision,'action',e.action,'author',e.actor_name,'at',e.occurred_at,'message',e.reason

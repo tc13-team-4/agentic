@@ -15,13 +15,16 @@ import {
   CircleDashed,
   Send,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { TrackerControls, trackedRequests } from "./tracker";
+import { useEffectEvent, useEffect, useRef, useState } from "react";
 import {
   FormProvider,
   useForm,
   useWatch,
   type FieldPath,
 } from "react-hook-form";
+import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { roles } from "../../roles";
 import { emptyLocation, requestSchema, type StaffingRequest } from "./schema";
@@ -136,11 +139,11 @@ export default function Requests({
   const [busy, setBusy] = useState<"load" | "save" | "submit" | null>(null);
   const request = useWatch({ control: form.control }) as StaffingRequest;
   useEffect(() => {
-    if (open) {
+    if (open || saved?.id) {
       heading.current?.focus({ preventScroll: true });
       window.scrollTo(0, 0);
     }
-  }, [step, open]);
+  }, [step, open, saved?.id]);
   const content = serialize(request);
   const unsaved =
     reply !== (saved?.reply ?? "") ||
@@ -174,25 +177,78 @@ export default function Requests({
       ...records.filter(({ id }) => id !== record.id),
     ]);
   }
-  async function load(id: string) {
-    setBusy("load");
-    const { record, error } = await attempt(loadRequest(id));
-    setBusy(null);
-    if (!record) return setNotice({ error, content });
+  const [filter, setFilter] = useState("");
+  const [order, setOrder] = useState("priority");
+  const params = useSearchParams();
+  const selected = persisted && !open ? params.get("request") : null;
+  const [failure, setFailure] = useState<{
+    id: string;
+    message: string;
+  } | null>(null);
+  const editable = (r: StaffingRecord) =>
+    r.status === "draft" || r.status === "clarification";
+
+  function show(record: StaffingRecord) {
     remember(record);
-    if (record.status === "draft" || record.status === "clarification")
+    if (editable(record))
       start(record.content, {
-        id,
+        id: record.id,
         version: record.version,
         history: record.history,
         reply: record.reply ?? "",
         content: serialize(record.content),
       });
-    // An unsaved request stays in memory while a submitted record is open.
-    else if (!unsaved || id === saved?.id) start(blank, null);
-    if (record.status === "draft" || record.status === "clarification")
-      setOpen(true);
-    else setRecord(record);
+    else {
+      if (!unsaved || record.id === saved?.id) start(blank, null);
+      setRecord(record);
+    }
+  }
+
+  const receive = useEffectEvent((id: string, result: Result) => {
+    if (!result.record)
+      return setFailure({
+        id,
+        message: result.error ?? "Request unavailable.",
+      });
+    if (unsaved && editable(result.record))
+      return setFailure({
+        id,
+        message: "Save or discard your changes before opening another draft.",
+      });
+    setFailure(null);
+    show(result.record);
+  });
+  useEffect(() => {
+    if (
+      selected === null ||
+      selected === record?.id ||
+      selected === saved?.id ||
+      busy ||
+      !z.uuid().safeParse(selected).success
+    )
+      return;
+    let cancelled = false;
+    void attempt(loadRequest(selected)).then((result) => {
+      if (!cancelled) receive(selected, result);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selected, record?.id, saved?.id, busy]);
+
+  function select(id: string, replace = false) {
+    const href = "/workspace?request=" + encodeURIComponent(id);
+    if (replace) window.history.replaceState(null, "", href);
+    else window.history.pushState(null, "", href);
+    window.scrollTo(0, 0);
+  }
+  async function load(id: string) {
+    setBusy("load");
+    const { record, error } = await attempt(loadRequest(id));
+    setBusy(null);
+    if (!record) return setNotice({ error, content });
+    show(record);
+    select(id, true);
   }
   async function save(submit: boolean, copy = false) {
     const values = form.getValues();
@@ -200,7 +256,10 @@ export default function Requests({
     const id = (!copy && saved?.id) || crypto.randomUUID();
     const version = copy ? 0 : (saved?.version ?? 0);
     // Keep the ID if the response is lost, so a retry reaches the same draft.
-    if (id !== saved?.id) setSaved({ id, version, content: "" });
+    if (id !== saved?.id) {
+      if (copy) select(id, true);
+      setSaved({ id, version, content: "" });
+    }
     setBusy(submit ? "submit" : "save");
     setNotice(null);
     let result: Result = {};
@@ -212,6 +271,7 @@ export default function Requests({
       if (result.record) {
         current = result.record.version;
         remember(result.record);
+        if (saved?.id !== id || !selected) select(id, true);
         setSaved({
           id,
           version: current,
@@ -228,8 +288,7 @@ export default function Requests({
         remember(result.record);
         start(blank, null);
         setRecord(result.record);
-        setOpen(false);
-        window.scrollTo(0, 0);
+        select(id, true);
       }
     }
     setBusy(null);
@@ -246,9 +305,33 @@ export default function Requests({
     if (first >= 0) go(first, true);
   }
 
-  if (!open && record)
-    return <RecordView record={record} close={() => setRecord(null)} />;
-  if (!open)
+  if (selected !== null && record?.id === selected)
+    return (
+      <RecordView
+        manager
+        record={record}
+        close={() => {
+          setRecord(null);
+          setOpen(false);
+        }}
+      />
+    );
+  if (selected !== null && saved?.id !== selected && !busy)
+    return (
+      <div className="work">
+        <button className="quiet mb-4" onClick={() => setOpen(false)}>
+          <ArrowLeft size={16} /> Back to requests
+        </button>
+        {!z.uuid().safeParse(selected).success ? (
+          <p role="alert">This request is not available.</p>
+        ) : failure?.id === selected ? (
+          <p role="alert">{failure.message}</p>
+        ) : (
+          <p role="status">Opening request…</p>
+        )}
+      </div>
+    );
+  if (!open && selected === null)
     return (
       <div className="work">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-(--line) pb-6">
@@ -302,16 +385,47 @@ export default function Requests({
           </div>
         )}
         {records.length ? (
-          <RecordList
-            records={records}
-            disabled={(record) =>
-              !!busy ||
-              (unfinished &&
-                (record.status === "draft" ||
-                  record.status === "clarification"))
-            }
-            open={load}
-          />
+          <div className="tracker">
+            <TrackerControls
+              filter={filter}
+              order={order}
+              setFilter={setFilter}
+              setOrder={setOrder}
+            />
+            {filter && !records.some((r) => r.status === filter) ? (
+              <p className="mt-6 text-sm">
+                No matching requests.{" "}
+                <button className="quiet" onClick={() => setFilter("")}>
+                  Show all
+                </button>
+              </p>
+            ) : (
+              <>
+                <div className="staff-row tracker-head" aria-hidden="true">
+                  <span>Request</span>
+                  <span>Vacancies</span>
+                  <span>Revision</span>
+                  <span>Status & next step</span>
+                </div>
+                <RecordList
+                  manager
+                  records={trackedRequests(records, filter, order)}
+                  disabled={(record) =>
+                    !!busy ||
+                    (unfinished &&
+                      (record.status === "draft" ||
+                        record.status === "clarification"))
+                  }
+                  open={(id) => {
+                    if (!unsaved && saved?.id === id) start(blank, null);
+                    setRecord(null);
+                    setFailure(null);
+                    select(id);
+                  }}
+                />
+              </>
+            )}
+          </div>
         ) : unfinished && !persisted ? (
           <EmptyState title="Unfinished preview">
             Your entries are available in this tab until you refresh or leave
