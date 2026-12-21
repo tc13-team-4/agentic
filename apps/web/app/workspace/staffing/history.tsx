@@ -63,7 +63,7 @@ export function History({
   );
   const status = e.field
     ? e.reply
-      ? "Resolved"
+      ? "Clarification requested · Resolved"
       : "Clarification requested"
     : {
         approve: "Approved",
@@ -110,12 +110,15 @@ export function History({
   }
   return (
     <article className="my-4 border-l-2 border-(--accent) bg-(--wash) p-4 text-sm wrap-anywhere">
+      <div className="mb-3 text-xs text-(--muted)">
+        Revision {e.revision} · Submitted <Time value={e.submitted_at} />
+      </div>
       <strong>
         {status}
         {e.field && " · " + fields[e.field]}
       </strong>
       <div className="my-1 text-xs text-(--muted)">
-        {e.author} · <Time value={e.at} /> · Revision {e.revision}
+        {e.author} · HR director · <Time value={e.at} />
       </div>
       <p className="whitespace-pre-wrap">{e.message}</p>
       {e.reply && e.replied_at && (

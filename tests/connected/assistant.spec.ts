@@ -167,7 +167,7 @@ async function ask(page: Page, text: string) {
 const openDraft = (page: Page) =>
   page
     .getByRole("listitem")
-    .getByRole("button", { name: /Draft Continue editing$/ })
+    .getByRole("button", { name: /Draft Resume your draft$/ })
     .click();
 
 test("a manager confirms the exact change on the card and every view shows it", async ({
