@@ -122,21 +122,26 @@ test("the recruiter opens imported applications and their private files", async 
   await expect(row("CV-9003")).toContainText("File missing");
   await expect(documentLink(recruiter, "CV-9003.pdf")).toHaveCount(0);
 
-  const href = await documentLink(recruiter, "CV-9001.pdf").getAttribute(
-    "href",
-  );
+  await recruiter.getByRole("link", { name: "CV-9001", exact: true }).click();
+  const href = await recruiter
+    .getByRole("link", { name: "Open in a new tab" })
+    .getAttribute("href");
   const opened = await recruiter.request.get(href!);
   expect(opened.status()).toBe(200);
   expect(opened.headers()["content-type"]).toBe("application/pdf");
   expect(opened.headers()["cache-control"]).toContain("no-store");
   expect(Buffer.compare(await opened.body(), pdf("CV-9001"))).toBe(0);
 
-  // HR reads it too. A manager and a coordinator get no content.
+  // HR reads it too. A manager without a question and a coordinator get no
+  // content.
   expect((await hr.request.get(href!)).status()).toBe(200);
   const coordinator = await as(browser, "Coordinator");
-  for (const page of [manager, coordinator]) {
+  for (const [page, status] of [
+    [manager, 404],
+    [coordinator, 403],
+  ] as const) {
     const denied = await page.request.get(href!);
-    expect(denied.status()).toBe(403);
+    expect(denied.status()).toBe(status);
     expect((await denied.body()).length).toBe(0);
   }
   await manager.goto("/workspace/campaigns/" + campaign.id);

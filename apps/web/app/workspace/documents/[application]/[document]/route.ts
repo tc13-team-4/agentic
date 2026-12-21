@@ -32,10 +32,13 @@ export async function GET(
       headers: { "Cache-Control": "private, no-store" },
     });
   }
+  // Browsers refuse to render a PDF in a sandboxed document, so the campaign
+  // viewer could not show it. Framing is limited to this site instead.
   const headers = new Headers({
     "Cache-Control": "private, no-store",
     "X-Content-Type-Options": "nosniff",
-    "Content-Security-Policy": "sandbox",
+    "Content-Security-Policy": "frame-ancestors 'self'",
+    "X-Frame-Options": "SAMEORIGIN",
   });
   for (const name of ["Content-Type", "Content-Disposition"]) {
     const value = response.headers.get(name);

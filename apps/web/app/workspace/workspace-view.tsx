@@ -32,6 +32,7 @@ export default function WorkspaceView({
   selected,
   commands,
   assistant,
+  portal,
 }: {
   user: Omit<components["schemas"]["Identity"], "id">;
   viewer?: string;
@@ -45,6 +46,8 @@ export default function WorkspaceView({
   commands?: () => Promise<Loaded>;
   /** The signed-in account ID when the assistant is available. */
   assistant?: string;
+  /** The candidate's own applications. */
+  portal?: React.ReactNode;
 }) {
   const { label, title, Icon, empty, note } = roles[user.role];
   const [requestOpen, setRequestOpen] = useRequestView(home);
@@ -155,6 +158,8 @@ export default function WorkspaceView({
             role={user.role}
             records={requests ?? null}
           />
+        ) : candidate && portal ? (
+          portal
         ) : (
           <div className="work">
             <h1>{title}</h1>
