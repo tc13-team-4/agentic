@@ -218,8 +218,8 @@ struct Opened {
 }
 
 /// Returns one stored document. Access is checked on every request: HR, the
-/// campaign's recruiter, or an assessor during an active assignment to this
-/// application. Anything else gets 404 and no content. Each opening is audited.
+/// campaign's recruiter, an assessor during an active assignment to this
+/// application, or the candidate whose application it is. Anything else gets 404 and no content. Each opening is audited.
 #[utoipa::path(get, path = "/v1/applications/{application}/documents/{document}", params(("application" = Uuid, Path), ("document" = Uuid, Path)), responses((status = 200, content_type = "application/pdf", body = Vec<u8>), (status = 401), (status = 403), (status = 404), (status = 503)))]
 pub(crate) async fn open_document(
     State(state): State<AppState>,
@@ -227,7 +227,10 @@ pub(crate) async fn open_document(
     Path((application, document)): Path<(Uuid, Uuid)>,
 ) -> Result<Response, StatusCode> {
     let Json(user) = state.identity(&headers, None).await?;
-    if !matches!(user.role, Role::Hr | Role::Recruiter | Role::Assessor) {
+    if !matches!(
+        user.role,
+        Role::Hr | Role::Recruiter | Role::Assessor | Role::Candidate
+    ) {
         return Err(StatusCode::FORBIDDEN);
     }
     let mut tx = state.db.begin().await.map_err(unavailable)?;
@@ -243,6 +246,7 @@ pub(crate) async fn open_document(
         where d.id = $2 and d.application_id = $1 and case $4
           when 'hr' then true
           when 'recruiter' then k.posting_by = $3
+          when 'candidate' then p.candidate_id = $3
           else exists (
             select from doxa.application_assignments g
             where g.application_id = p.id and g.account_id = $3 and g.revoked_at is null
@@ -255,6 +259,7 @@ pub(crate) async fn open_document(
     .bind(match user.role {
         Role::Hr => "hr",
         Role::Recruiter => "recruiter",
+        Role::Candidate => "candidate",
         _ => "assessor",
     })
     .fetch_optional(&mut *tx)
