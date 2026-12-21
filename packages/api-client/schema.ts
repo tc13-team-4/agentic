@@ -68,6 +68,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me": {
         parameters: {
             query?: never;
@@ -232,6 +248,25 @@ export interface components {
             /** Format: uuid */
             id: string;
             role: components["schemas"]["Role"];
+        };
+        Inbox: {
+            items: components["schemas"]["InboxItem"][];
+            /** Format: uuid */
+            viewer: string;
+        };
+        /** @enum {string} */
+        InboxAction: "review" | "clarify" | "posting";
+        InboxItem: {
+            action: components["schemas"]["InboxAction"];
+            department: string;
+            job_title: string;
+            reminder: boolean;
+            /** Format: uuid */
+            request_id: string;
+            /** Format: int32 */
+            revision: number;
+            /** Format: date-time */
+            since: string;
         };
         InvalidStaffing: {
             issues: components["schemas"]["Issue"][];
@@ -512,6 +547,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditFilters"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inbox"];
                 };
             };
             401: {
