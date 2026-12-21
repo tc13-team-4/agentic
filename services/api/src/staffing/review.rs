@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Serialize, Deserialize, ToSchema)]
 pub(super) struct ReviewEntry {
+    submitted_at: DateTime<Utc>,
     field: Option<ReviewField>,
     before: Option<StaffingContent>,
     after: Option<StaffingContent>,

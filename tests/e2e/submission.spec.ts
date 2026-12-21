@@ -129,8 +129,10 @@ test("a manager reopens a draft after sign-in, corrects it and submits it to HR"
       reader.getByRole("button", { name: /^(Edit|Save|Submit)/ }),
     ).toHaveCount(0);
   }
-  // The manager's list agrees after a refresh.
+  // Refresh keeps the submitted revision open. The list agrees on return.
   await page.reload();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await page.goto("/workspace");
   await expect(row(page, title)).toContainText("Submitted by Nassim");
   await row(page, title).click();
   await expect(page.getByText(/Submitted to HR by Nassim/)).toBeVisible();
@@ -309,9 +311,11 @@ test("HR clarifies a skill, compares the reply and releases only approved needs"
   await expect(hr.getByText(question, { exact: true })).toBeVisible();
   const recruiter = await as(browser, "Recruiter");
   await expect(row(recruiter, title)).toHaveCount(0);
-  await page.reload();
+  await page.goto("/workspace");
   await expect(row(page, title)).toContainText("Clarification requested");
+  await expect(row(page, title)).toContainText("Active · Reply to HR");
   await row(page, title).click();
+  await page.reload();
   await expect(page.getByText(question, { exact: true })).toBeVisible();
   await page
     .getByLabel("Move CRM experience", { exact: true })
@@ -331,6 +335,9 @@ test("HR clarifies a skill, compares the reply and releases only approved needs"
   await expect(page.getByText(/Submitted to HR by/)).toContainText(
     "Revision 2",
   );
+  await expect(
+    page.getByRole("status").filter({ hasText: "Resubmitted" }),
+  ).toContainText("HR director");
   await hr.reload();
   await expect(row(hr, title)).toContainText("Resubmitted");
   await row(hr, title).click();
@@ -348,7 +355,8 @@ test("HR clarifies a skill, compares the reply and releases only approved needs"
     hr.getByText("New contracts justify three hires."),
   ).toBeVisible();
   for (const p of [hr, page, recruiter]) {
-    await p.reload();
+    if (p === page) await p.goto("/workspace");
+    else await p.reload();
     await expect(row(p, title)).toHaveCount(1);
     await expect(row(p, title)).toContainText("Approved");
     await row(p, title).click();
@@ -356,6 +364,13 @@ test("HR clarifies a skill, compares the reply and releases only approved needs"
     await expect(p.getByLabel("Request summary")).toContainText(
       "Total3 vacancies",
     );
+    if (p === page) {
+      await expect(p.getByLabel("Progress")).toContainText("Sent to recruiter");
+      await expect(p.getByLabel("Progress")).toContainText("Revision 2");
+      await expect(p.getByLabel("Progress")).toContainText(
+        "Clarification requested",
+      );
+    }
     if (p !== recruiter) await expect(p.getByText(question)).toBeVisible();
   }
   await hr.goto("/workspace/audit?record=" + encodeURIComponent(title));
@@ -375,11 +390,84 @@ test("HR clarifies a skill, compares the reply and releases only approved needs"
   await hr.getByLabel("Rationale").fill("Budget already allocated.");
   await click(hr, "Confirm denial");
   await expect(hr.getByText("Budget already allocated.")).toBeVisible();
-  await page.reload();
+  await page.goto("/workspace");
+  await expect(row(page, denied)).toContainText("Closed");
   await row(page, denied).click();
   await expect(page.getByText("Budget already allocated.")).toBeVisible();
   await recruiter.reload();
   await expect(row(recruiter, denied)).toHaveCount(0);
   await hr.context().close();
   await recruiter.context().close();
+});
+
+test("tracking keeps site counts and the dated handoff across manager sessions", async ({
+  page,
+  browser,
+}) => {
+  const title = uniqueTitle();
+  await signIn(page, "Department manager");
+  await hiringNeed(page, title);
+  await requirements(page);
+  await click(page, "Review");
+  await click(page, "Submit to HR");
+  await expect(page.getByText(/Submitted to HR by/)).toBeVisible();
+  await click(page, "Back to requests");
+  await expect(row(page, title)).toContainText("Oran × 2");
+  await expect(row(page, title)).toContainText("Tlemcen × 1");
+  await expect(row(page, title)).toContainText("HR director");
+  await page.getByLabel("Filter requests").selectOption("draft");
+  await expect(row(page, title)).toHaveCount(0);
+  await page.getByLabel("Filter requests").selectOption("submitted");
+  await row(page, title).click();
+  await expect(page).toHaveURL(/request=[a-f0-9-]+/);
+  const url = page.url();
+  await page.goBack();
+  await expect(row(page, title)).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  const manager = await as(browser, "Department manager");
+  await manager.setViewportSize({ width: 320, height: 760 });
+  await manager.goto(url);
+  await expect(manager.getByLabel("Request summary")).toContainText(
+    "Total3 vacancies",
+  );
+  await expect(
+    manager.getByRole("status").filter({ hasText: "HR director" }),
+  ).toBeVisible();
+  expect(
+    await manager.evaluate(() => document.documentElement.scrollWidth),
+  ).toBe(320);
+  await manager.goto("/workspace?request=" + crypto.randomUUID());
+  await expect(
+    manager.getByRole("alert").filter({ hasText: "not available" }),
+  ).toBeVisible();
+  await manager.context().close();
+});
+
+test("reopening a saved draft from the list reads the latest manager session", async ({
+  page,
+  browser,
+}) => {
+  const title = uniqueTitle();
+  await signIn(page, "Department manager");
+  await hiringNeed(page, title);
+  await click(page, "Save draft");
+  await saved(page);
+  const other = await as(browser, "Department manager");
+  await other.goto(page.url());
+  await expect(other.getByLabel("Job title")).toHaveValue(title);
+  await click(page, "Back");
+  const longTitle = title + " <Sales> " + "A".repeat(120);
+  await other.getByLabel("Job title").fill(longTitle);
+  await click(other, "Save draft");
+  await saved(other);
+  await other.context().close();
+  await row(page, title).click();
+  await expect(page.getByLabel("Job title")).toHaveValue(longTitle);
+  await click(page, "Back");
+  await page.setViewportSize({ width: 320, height: 720 });
+  await expect(row(page, longTitle)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
 });
