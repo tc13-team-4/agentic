@@ -8,11 +8,13 @@ import {
   useRef,
   useState,
 } from "react";
+import type { Facts } from "../staffing/guide";
 import type { StaffingRecord } from "../staffing/store";
 import type { ChatReply } from "./contract";
 
-// services/ai/assistant/change.py looks for these texts to skip finished requests.
-export type Settled = "Change saved." | "Preview dismissed.";
+// services/ai/assistant/requests.py looks for these texts to skip finished requests.
+export type Settled =
+  "Change saved." | "Added to the form." | "Preview dismissed.";
 export type Turn = {
   role: "user" | "assistant";
   content: string;
@@ -25,6 +27,8 @@ export type Turn = {
 
 type Conversation = { owner: string; turns: Turn[] };
 type Listener = (record: StaffingRecord) => void;
+/** Puts stated facts in the form as unsaved entries. False when it cannot. */
+type Fill = (facts: Facts) => boolean;
 type Chat = {
   open: boolean;
   setOpen: (open: boolean) => void;
@@ -36,6 +40,9 @@ type Chat = {
   announce: Listener;
   /** Calls the listener after a confirmed change is saved. Returns the cleanup. */
   onSaved: (listener: Listener) => () => void;
+  fill: Fill;
+  /** Registers the form that receives stated facts. Returns the cleanup. */
+  onFill: (fill: Fill) => () => void;
 };
 
 const empty: Conversation = { owner: "", turns: [] };
@@ -49,6 +56,8 @@ const ChatContext = createContext<Chat>({
   setEditing() {},
   announce() {},
   onSaved: () => () => {},
+  fill: () => false,
+  onFill: () => () => {},
 });
 export const useChat = () => useContext(ChatContext);
 
@@ -65,6 +74,12 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     all.add(listener);
     return () => void all.delete(listener);
   }, []);
+  const form = useRef<Fill>(null);
+  const fill = useCallback<Fill>((facts) => form.current?.(facts) ?? false, []);
+  const onFill = useCallback((fill: Fill) => {
+    form.current = fill;
+    return () => void (form.current = null);
+  }, []);
   const value = useMemo(
     () => ({
       open,
@@ -75,8 +90,10 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       setEditing,
       announce,
       onSaved,
+      fill,
+      onFill,
     }),
-    [open, conversation, editing, announce, onSaved],
+    [open, conversation, editing, announce, onSaved, fill, onFill],
   );
   return <ChatContext value={value}>{children}</ChatContext>;
 }

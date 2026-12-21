@@ -48,7 +48,9 @@ The launcher supplies a temporary private token to web and FastAPI and passes th
 
 ## Workspace assistant
 
-In the seeded demo, managers and HR can open **Assistant** in the workspace header. It answers status questions from Axum records. A manager can also describe a change to an existing draft, check the before and after values and confirm it. The confirmation sends the content on the card straight to Axum, which checks the role, owner and version again and adds an audit event with the save. Submitting, creating and deleting stay in the interface.
+In the seeded demo, managers and HR can open **Assistant** in the workspace header. It answers status questions from Axum records. A manager can also describe a change to an existing draft, check the before and after values and confirm it. The confirmation sends the content on the card straight to Axum, which checks the role, owner and version again and adds an audit event with the save. Submitting and deleting stay in the interface.
+
+A manager can also describe a new hiring need, such as “We need two backend developers in Algiers next month, with Rust and PostgreSQL.” The model extracts the stated facts, and FastAPI drops any value that the manager's messages do not contain. The card asks for unclear dates, counts and skill categories. **Add to the form** puts the facts in the staffing form as unsaved entries. The manager's own entries stay, with each difference shown beside them. **Save draft** and **Submit to HR** remain separate actions in the form. The assistant does not write job postings or choose sourcing channels.
 
 Status works without Qwen. With Qwen configured, the typed messages are sent to it, so use synthetic data only. Conversations stay in the browser tab. Skills are registered in `services/ai/assistant/registry.py` and their cards in `apps/web/app/workspace/assistant/blocks.tsx`. The launcher creates `DOXA_ASSISTANT_TOKEN` for web and FastAPI in demo mode.
 

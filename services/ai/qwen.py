@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -238,6 +239,11 @@ class Qwen:
                 raw = await self.chat(
                     [{"role": "system", "content": instruction}, *messages]
                 )
+                # The model sometimes wraps the whole object despite the instruction.
+                if fenced := re.fullmatch(
+                    r"\s*```(?:json)?\n(.*)\n```\s*", raw, re.DOTALL
+                ):
+                    raw = fenced[1]
             if not isinstance(raw, str):
                 raise InvalidResponse()
             return validate_json(raw, schema)

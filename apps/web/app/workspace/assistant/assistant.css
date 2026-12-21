@@ -194,6 +194,26 @@ body:has(.assistant:modal) {
 .action-before {
   color: var(--muted);
 }
+.action-skills {
+  display: grid;
+  gap: 8px;
+}
+.action-skills legend {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.action-skills label {
+  display: grid;
+  grid-template-columns: 1fr 140px;
+  align-items: center;
+  gap: 8px;
+}
+.action-skills select {
+  min-height: 40px;
+  padding: 0 8px;
+  border: 1px solid var(--control);
+  border-radius: 6px;
+}
 .action-note {
   padding: 8px 10px;
   color: var(--warning);

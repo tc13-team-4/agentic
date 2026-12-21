@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import HistoryBlock from "../audit/history-block";
 import ChangeCard from "./change-card";
+import FillCard from "./fill-card";
 import type { Settled } from "./provider";
 
 export type BlockProps = {
@@ -19,4 +20,5 @@ export type BlockProps = {
 export const renderers: Record<string, ComponentType<BlockProps>> = {
   campaign_history: HistoryBlock,
   staffing_change: ChangeCard,
+  staffing_fill: FillCard,
 };
