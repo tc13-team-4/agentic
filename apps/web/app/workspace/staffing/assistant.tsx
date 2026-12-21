@@ -48,20 +48,35 @@ export function Assistant({
   const checks = checklist(r);
   const groups = checks.map((check) => check.pending);
   const order = [...new Set([...(groups[step] ?? []), ...groups.flat()])];
+  const missingSkills = uncovered(r);
+  const needsGridEdit =
+    order.includes("criteria") &&
+    r.essential.length > 0 &&
+    !missingSkills.length;
+  // A new criterion cannot repair scoring guidance or an orphaned skill link.
+  const questions = order
+    .filter((field) => field !== "criteria" || !needsGridEdit)
+    .map((field) =>
+      field === "criteria" && !r.essential.length ? "essential" : field,
+    );
   const activeFollow =
     follow && JSON.stringify(r[follow.topic]) === follow.prior
       ? follow
       : undefined;
   const topic =
-    selected ?? activeFollow?.topic ?? order.find((t) => !skipped.includes(t));
+    selected ??
+    activeFollow?.topic ??
+    questions.find((t) => !skipped.includes(t));
   const skills = [...r.essential, ...r.preferred];
   const skill = skills.includes(chosenSkill) ? chosenSkill : focusSkill(r);
   const followUp = activeFollow?.topic === topic ? activeFollow?.text : "";
   const prompt = topic
     ? promptFor(topic, r, skill)
-    : order.length
-      ? "You’ve skipped the remaining questions. Choose a topic to revisit or end the chat."
-      : "All required information is covered. Review the request or choose a topic to add more.";
+    : needsGridEdit
+      ? "Review the flagged criteria in your grid. You can also choose a topic to add more."
+      : order.length
+        ? "You’ve skipped the remaining questions. Choose a topic to revisit or end the chat."
+        : "All required information is covered. Review the request or choose a topic to add more.";
   const example = topic && exampleFor(topic, r, skill);
   const [help, setHelp] = useState("");
   useEffect(() => {
@@ -200,7 +215,7 @@ export function Assistant({
               )}
               {title}
               {id === "grid" &&
-                ` · ${r.essential.length - uncovered(r).length}/${r.essential.length} skills`}
+                ` · ${r.essential.length - missingSkills.length}/${r.essential.length} skills`}
             </button>
           ))}
         </details>
@@ -250,6 +265,17 @@ export function Assistant({
               <div className="font-medium leading-relaxed">
                 {followUp || prompt}
               </div>
+              {!topic && needsGridEdit && (
+                <button
+                  className="choice"
+                  onClick={() => {
+                    go(steps.findIndex(({ id }) => id === "grid"));
+                    close();
+                  }}
+                >
+                  Fix evaluation grid
+                </button>
+              )}
               {help && <div>{help}</div>}
               {topic && !loading && (
                 <div className="flex flex-wrap gap-2">
@@ -323,7 +349,11 @@ export function Assistant({
                 Add more…
               </option>
               {Object.entries(topics).map(([id, label]) => (
-                <option key={id} value={id}>
+                <option
+                  key={id}
+                  value={id}
+                  disabled={id === "criteria" && !skills.length}
+                >
                   {label}
                 </option>
               ))}

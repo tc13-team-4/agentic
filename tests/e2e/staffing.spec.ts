@@ -348,3 +348,45 @@ test("a manager can guide an additional preferred skill", async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByText("0 of 1 essential skills covered")).toBeVisible();
 });
+
+test("starting with the grid gathers an essential skill before drafting a criterion", async ({
+  page,
+}) => {
+  await click(page, "Evaluation grid");
+  await click(page, "Build with Doxa");
+  await expect(page.getByLabel("Discuss a topic")).toHaveValue("essential");
+  await page.getByLabel("Reply to Doxa").fill("French");
+  await click(page, "Send reply");
+  await click(page, "Accept");
+  await expect(page.getByLabel("Skill to evaluate")).toHaveValue("French");
+});
+
+test("repeated scoring descriptions keep the review incomplete", async ({
+  page,
+}) => {
+  await positions(page);
+  await add(page, "New responsibility", "Manage renewals");
+  await add(page, "Essential skills", "English");
+  await next(page);
+  await click(page, "Add criterion");
+  await page
+    .getByRole("textbox", { name: "Criterion", exact: true })
+    .fill("Explain a contract");
+  for (const [i, score] of [
+    "No response",
+    "Partial",
+    "Clear",
+    " CLEAR ",
+    "Fluent",
+  ].entries())
+    await page.getByLabel("Score " + (i + 1)).fill(score);
+  await click(page, "Apply criterion");
+  await click(page, "Review request");
+  await expect(page.getByText(/Use a distinct description/)).toBeVisible();
+  await click(page, "Ask Doxa");
+  await expect(page.getByText(/7 of 8 complete/)).toBeVisible();
+  await click(page, "Fix evaluation grid");
+  await expect(
+    page.getByRole("heading", { name: "Evaluation grid" }),
+  ).toBeVisible();
+});

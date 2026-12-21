@@ -98,6 +98,10 @@ export function gridGaps(r: StaffingRequest) {
       );
     if (c.anchors.some((a) => !a.trim()))
       issues.push("Complete scoring guidance for " + c.criterion + ".");
+    else if (new Set(c.anchors.map(key)).size !== c.anchors.length)
+      issues.push(
+        "Use a distinct description for each score on “" + c.criterion + "”.",
+      );
   }
   return issues;
 }
