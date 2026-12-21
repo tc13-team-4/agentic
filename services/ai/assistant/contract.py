@@ -15,6 +15,10 @@ Role = Literal["manager", "hr", "recruiter", "coordinator", "assessor", "candida
 Text = Annotated[str, Field(min_length=1, max_length=1500)]
 
 
+# The interface sends this and the choice value as the text of a clicked choice.
+SELECTED = "Selected option "
+
+
 class Message(BaseModel, extra="forbid"):
     role: Literal["user", "assistant"]
     content: Text

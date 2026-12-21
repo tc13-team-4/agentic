@@ -15,6 +15,7 @@ import httpx
 from pydantic import BaseModel, Field, JsonValue, TypeAdapter
 
 from assistant.contract import (
+    SELECTED,
     Block,
     ChatReply,
     ChatTurn,
@@ -249,7 +250,6 @@ ENGLISH_WORDS = re.compile(
     r"\b(the|of|in|and|is|was|were|did|how|what|which|who|for|during|only|show|me|"
     r"recruitment|go|went|month|about|" + "|".join(map(fold, MONTHS["en"])) + r")\b"
 )
-SELECTED = "Selected option "
 
 
 def language(text: str) -> Language:
