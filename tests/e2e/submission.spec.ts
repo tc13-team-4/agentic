@@ -130,8 +130,10 @@ test("a manager reopens a draft after sign-in, corrects it and submits it to HR"
       reader.getByRole("button", { name: /^(Edit|Save|Submit)/ }),
     ).toHaveCount(0);
   }
-  // The manager's list agrees after a refresh.
+  // Refresh keeps the submitted revision open. The list agrees on return.
   await page.reload();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await page.goto("/workspace");
   await expect(row(page, title)).toContainText("Submitted by Nassim");
   await row(page, title).click();
   await expect(page.getByText(/Submitted to HR by Nassim/)).toBeVisible();
@@ -307,12 +309,15 @@ test("HR clarifies a skill, compares the reply and releases only approved needs"
   await click(hr, "Ask about Essential skills");
   await hr.getByLabel("Question for manager").fill(question);
   await click(hr, "Send question");
+  await expect(hr.getByRole("dialog")).not.toBeVisible();
   await expect(hr.getByText(question, { exact: true })).toBeVisible();
   const recruiter = await as(browser, "Recruiter");
   await expect(row(recruiter, title)).toHaveCount(0);
-  await page.reload();
+  await page.goto("/workspace");
   await expect(row(page, title)).toContainText("Clarification requested");
+  await expect(row(page, title)).toContainText("Active · Reply to HR");
   await row(page, title).click();
+  await page.reload();
   await expect(page.getByText(question, { exact: true })).toBeVisible();
   await page
     .getByLabel("Move CRM experience", { exact: true })
@@ -332,6 +337,9 @@ test("HR clarifies a skill, compares the reply and releases only approved needs"
   await expect(page.getByText(/Submitted to HR by/)).toContainText(
     "Revision 2",
   );
+  await expect(
+    page.getByRole("status").filter({ hasText: "Resubmitted" }),
+  ).toContainText("HR director");
   await hr.reload();
   await expect(row(hr, title)).toContainText("Resubmitted");
   await row(hr, title).click();
@@ -345,11 +353,13 @@ test("HR clarifies a skill, compares the reply and releases only approved needs"
   await click(hr, "Approve");
   await hr.getByLabel("Rationale").fill("New contracts justify three hires.");
   await click(hr, "Confirm approval");
+  await expect(hr.getByRole("dialog")).not.toBeVisible();
   await expect(
     hr.getByText("New contracts justify three hires."),
   ).toBeVisible();
   for (const p of [hr, page, recruiter]) {
-    await p.reload();
+    if (p === page) await p.goto("/workspace");
+    else await p.reload();
     await expect(row(p, title)).toHaveCount(1);
     await expect(row(p, title)).toContainText("Approved");
     await row(p, title).click();
@@ -357,6 +367,13 @@ test("HR clarifies a skill, compares the reply and releases only approved needs"
     await expect(p.getByLabel("Request summary")).toContainText(
       "Total3 vacancies",
     );
+    if (p === page) {
+      await expect(p.getByLabel("Progress")).toContainText("Sent to recruiter");
+      await expect(p.getByLabel("Progress")).toContainText("Revision 2");
+      await expect(p.getByLabel("Progress")).toContainText(
+        "Clarification requested",
+      );
+    }
     if (p !== recruiter) await expect(p.getByText(question)).toBeVisible();
   }
   await hr.goto("/workspace/audit?record=" + encodeURIComponent(title));
@@ -375,8 +392,10 @@ test("HR clarifies a skill, compares the reply and releases only approved needs"
   await click(hr, "Deny");
   await hr.getByLabel("Rationale").fill("Budget already allocated.");
   await click(hr, "Confirm denial");
+  await expect(hr.getByRole("dialog")).not.toBeVisible();
   await expect(hr.getByText("Budget already allocated.")).toBeVisible();
-  await page.reload();
+  await page.goto("/workspace");
+  await expect(row(page, denied)).toContainText("Closed");
   await row(page, denied).click();
   await expect(page.getByText("Budget already allocated.")).toBeVisible();
   await recruiter.reload();

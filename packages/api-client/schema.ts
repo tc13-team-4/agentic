@@ -311,6 +311,8 @@ export interface components {
             reply?: string | null;
             /** Format: int32 */
             revision: number;
+            /** Format: date-time */
+            submitted_at: string;
         };
         /** @enum {string} */
         ReviewField: "jobTitle" | "department" | "justification" | "targetDate" | "vacancies" | "responsibilities" | "essential" | "preferred" | "trainable" | "criteria";

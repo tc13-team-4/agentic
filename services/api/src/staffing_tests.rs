@@ -484,6 +484,7 @@ async fn clarification_rounds_keep_work_private_and_pin_both_values() {
     api.save(manager, id, 0, &data).await;
     api.submit(manager, id, 1).await;
     for rev in 1..=2 {
+        let submitted = api.read(manager, id).await.1["submission"]["submitted_at"].clone();
         let path = format!("/{id}/review");
         let ask = |field: &str| {
             Some(json!({"revision":rev,"action":"clarify","field":field,"message":"Which skills?"}))
@@ -510,6 +511,9 @@ async fn clarification_rounds_keep_work_private_and_pin_both_values() {
         assert_eq!(api.submit(manager, id, version + 1).await.0, 200);
         let record = api.read(hr, id).await.1;
         let entry = &record["history"][0];
+        assert_eq!(entry["submitted_at"], submitted);
+        assert_eq!(api.read(other, id).await.0, 404);
+        assert!(!api.lists(other, id).await);
         assert_eq!(entry["before"], old);
         assert_eq!(entry["after"], data);
         assert_eq!(entry["reply"], "Updated skills");
