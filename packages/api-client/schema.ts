@@ -20,6 +20,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/audit/campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Only campaigns whose log the reader may open. Nothing says that others match. */
+        get: operations["campaigns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/audit/campaigns/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Unknown and restricted campaigns give the same answer. */
+        get: operations["campaign"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/audit/events": {
         parameters: {
             query?: never;
@@ -204,6 +238,11 @@ export interface components {
              * @description The earlier event this one follows. Omitted when the reader cannot open it.
              */
             source_event_id?: number | null;
+            /**
+             * Format: int64
+             * @description The next decision that replaced this one. The replaced event stays in the log.
+             */
+            superseded_by?: number | null;
         };
         AuditFilters: {
             actions: string[];
@@ -220,6 +259,22 @@ export interface components {
         };
         /** @enum {string} */
         AuditProfile: "versioned" | "not_created" | "not_applicable" | "not_recorded";
+        /** @description A campaign and the days, in Algiers time, of its first and last recorded events. */
+        CampaignActivity: {
+            /**
+             * Format: date
+             * @description Missing until an event is recorded.
+             */
+            first_on?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            last_on?: string | null;
+            /** @description Missing when it was not recorded. */
+            location?: string | null;
+            reference: string;
+            title: string;
+        };
         Criterion: {
             anchors: string[];
             criterion: string;
@@ -362,6 +417,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Identity"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    campaigns: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Words the title or location must contain, in any order. Case, accents and a
+                 *     final s do not matter.
+                 */
+                search?: string;
+                /** @description Only campaigns active on or after this day, in Algiers time. */
+                from?: string;
+                /** @description Only campaigns active on or before this day, in Algiers time. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignActivity"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    campaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignActivity"];
                 };
             };
             400: {

@@ -68,7 +68,54 @@ nav[aria-label="Workspace"] a:not([aria-current]):hover {
 .audit-details dd {
   overflow-wrap: anywhere;
 }
+.audit-events h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.audit-badge {
+  display: inline-block;
+  flex: none;
+  padding: 1px 8px;
+  color: var(--on-badge);
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--badge);
+  border-radius: 999px;
+}
+.audit-range {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 16px 0 8px;
+}
+.audit-range a + a {
+  margin-top: 0;
+}
+.audit-range a {
+  padding: 6px 12px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--outline);
+  border-radius: 8px;
+}
+.audit-range a[aria-current] {
+  color: var(--on-selected);
+  background: var(--selected);
+  border-color: var(--accent-outline);
+}
 @media (max-width: 760px) {
+  .audit-events > li,
+  .audit-details > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* The assistant panel is narrow on every screen. */
+.audit-history {
+  container-type: inline-size;
+}
+@container (max-width: 560px) {
   .audit-events > li,
   .audit-details > div {
     grid-template-columns: minmax(0, 1fr);
