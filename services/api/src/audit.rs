@@ -122,6 +122,8 @@ struct AuditEvent {
     reason: Option<String>,
     /// The earlier event this one follows. Omitted when the reader cannot open it.
     source_event_id: Option<i64>,
+    /// The next decision that replaced this one. The replaced event stays in the log.
+    superseded_by: Option<i64>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -136,6 +138,19 @@ struct AuditCampaign {
     id: Uuid,
     reference: String,
     title: String,
+}
+
+/// A campaign and the days, in Algiers time, of its first and last recorded events.
+#[derive(Serialize, sqlx::FromRow, ToSchema)]
+struct CampaignActivity {
+    id: Uuid,
+    reference: String,
+    title: String,
+    /// Missing when it was not recorded.
+    location: Option<String>,
+    /// Missing until an event is recorded.
+    first_on: Option<NaiveDate>,
+    last_on: Option<NaiveDate>,
 }
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
@@ -168,6 +183,18 @@ struct AuditQuery {
     before: Option<i64>,
 }
 
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct CampaignQuery {
+    /// Words the title or location must contain, in any order. Case, accents and a
+    /// final s do not matter.
+    search: Option<String>,
+    /// Only campaigns active on or after this day, in Algiers time.
+    from: Option<NaiveDate>,
+    /// Only campaigns active on or before this day, in Algiers time.
+    to: Option<NaiveDate>,
+}
+
 /// The only source of events for a reader. $1 is the verified account.
 macro_rules! readable {
     ($rest:expr) => {
@@ -192,11 +219,46 @@ macro_rules! select_events {
             "SELECT e.id, e.occurred_at, e.actor_id, e.actor_name, e.actor_role, e.campaign_id,
                 c.reference AS campaign_reference, c.title AS campaign_title, e.category,
                 e.action, e.resource_type, e.resource_id, e.resource_label, e.revision,
-                e.profile, e.profile_version, e.reason, s.id AS source_event_id
+                e.profile, e.profile_version, e.reason, s.id AS source_event_id,
+                -- A higher revision replaces decisions of the same kind on the same record.
+                -- Separate approvals of one revision stand side by side. The campaign must
+                -- match, so the reader's grant covers both events.
+                (SELECT n.id FROM doxa.audit_events n
+                    WHERE n.resource_id = e.resource_id AND n.resource_type = e.resource_type
+                        AND n.campaign_id IS NOT DISTINCT FROM e.campaign_id
+                        AND e.category IN ('decision', 'version') AND n.category = e.category
+                        AND split_part(n.action, '.', 1) = split_part(e.action, '.', 1)
+                        AND n.revision > e.revision AND (n.occurred_at, n.id) > (e.occurred_at, e.id)
+                    ORDER BY n.occurred_at, n.id LIMIT 1) AS superseded_by
             FROM readable e LEFT JOIN doxa.campaigns c ON c.id = e.campaign_id
             LEFT JOIN readable s ON s.id = e.source_event_id ",
             $rest
         ))
+    };
+}
+
+macro_rules! select_campaigns {
+    ($rest:expr) => {
+        readable!(concat!(
+            "SELECT c.id, c.reference, c.title, c.location, a.first_on, a.last_on
+            FROM doxa.campaigns c JOIN scope s ON s.campaign_id = c.id
+            LEFT JOIN (SELECT campaign_id,
+                    (min(occurred_at) AT TIME ZONE 'Africa/Algiers')::date AS first_on,
+                    (max(occurred_at) AT TIME ZONE 'Africa/Algiers')::date AS last_on
+                FROM readable GROUP BY campaign_id) a ON a.campaign_id = c.id ",
+            $rest
+        ))
+    };
+}
+
+/// Lower case without accents.
+macro_rules! fold {
+    ($text:literal) => {
+        concat!(
+            "lower(regexp_replace(normalize(",
+            $text,
+            r", NFD), '[\u0300-\u036f]', '', 'g'))"
+        )
     };
 }
 
@@ -318,11 +380,71 @@ async fn filters(
     }))
 }
 
+/// Only campaigns whose log the reader may open. Nothing says that others match.
+#[utoipa::path(get, path="/v1/audit/campaigns", params(CampaignQuery), responses((status=200, body=Vec<CampaignActivity>), (status=400), (status=401), (status=403), (status=503)))]
+async fn campaigns(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<CampaignQuery>,
+) -> Result<Json<Vec<CampaignActivity>>, StatusCode> {
+    let reader = reader(&state, &headers, None).await?;
+    let words = query.search.map(|search| {
+        search
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    });
+    if words.as_ref().is_some_and(Vec::is_empty) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    sqlx::query_as(select_campaigns!(concat!(
+        "WHERE NOT EXISTS (SELECT FROM unnest($2::text[]) q(word) WHERE NOT EXISTS (
+                SELECT FROM regexp_split_to_table(",
+        fold!("concat_ws(' ', c.title, c.location)"),
+        ", '[[:space:][:punct:]]+') t(word)
+                WHERE rtrim(t.word, 's') = rtrim(",
+        fold!("q.word"),
+        ", 's')))
+            AND ($3::date IS NULL OR a.last_on >= $3)
+            AND ($4::date IS NULL OR a.first_on <= $4)
+        ORDER BY a.first_on DESC NULLS LAST, c.reference"
+    )))
+    .bind(reader)
+    .bind(words)
+    .bind(query.from)
+    .bind(query.to)
+    .fetch_all(&state.db)
+    .await
+    .map(Json)
+    .map_err(unavailable)
+}
+
+/// Unknown and restricted campaigns give the same answer.
+#[utoipa::path(get, path="/v1/audit/campaigns/{id}", params(("id" = Uuid, Path)), responses((status=200, body=CampaignActivity), (status=400), (status=401), (status=403), (status=503)))]
+async fn campaign(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Result<Json<CampaignActivity>, StatusCode> {
+    let reader = reader(&state, &headers, Some(id)).await?;
+    sqlx::query_as(select_campaigns!("WHERE c.id = $2"))
+        .bind(reader)
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await
+        .map_err(unavailable)?
+        .map(Json)
+        .ok_or(StatusCode::FORBIDDEN)
+}
+
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/v1/audit/events", get(events))
         .route("/v1/audit/events/{id}", get(event))
         .route("/v1/audit/filters", get(filters))
+        .route("/v1/audit/campaigns", get(campaigns))
+        .route("/v1/audit/campaigns/{id}", get(campaign))
 }
 
 #[cfg(test)]

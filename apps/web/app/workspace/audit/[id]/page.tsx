@@ -1,8 +1,9 @@
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { auditApi, author, campaign, phrase, profile } from "../api";
-import { read, record, when } from "../api";
-import { Failure, Frame } from "../frame";
+import { auditApi, read } from "../api";
+import { author, campaign, phrase, profile, record, when } from "../format";
+import { Failure } from "../failure";
+import { Frame } from "../frame";
 
 export default async function AuditEventPage({
   params,
@@ -55,6 +56,19 @@ export default async function AuditEventPage({
                 <dd>{value}</dd>
               </div>
             ))}
+            {event.superseded_by != null && (
+              <div>
+                <dt>Superseded</dt>
+                <dd>
+                  <a
+                    className="audit-link"
+                    href={"/workspace/audit/" + event.superseded_by}
+                  >
+                    Replaced by a later decision
+                  </a>
+                </dd>
+              </div>
+            )}
             <div>
               <dt>Source event</dt>
               <dd>
@@ -71,13 +85,21 @@ export default async function AuditEventPage({
               </dd>
             </div>
           </dl>
-          <p className="py-6">
+          <p className="flex flex-wrap gap-x-6 gap-y-2 py-6">
             <a
               className="audit-link"
               href={"/workspace/audit?record=" + event.resource_id}
             >
               All events for this record
             </a>
+            {event.campaign_id && (
+              <a
+                className="audit-link"
+                href={"/workspace/audit/campaigns/" + event.campaign_id}
+              >
+                Campaign history
+              </a>
+            )}
           </p>
         </>
       )}

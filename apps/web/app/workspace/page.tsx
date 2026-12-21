@@ -4,7 +4,12 @@ import { preparationRequest } from "./preparation/store";
 import { Wordmark } from "@doxa/ui";
 import { LogOut } from "lucide-react";
 import { redirect } from "next/navigation";
-import { identity, demoEnabled, staffingRequests } from "../session";
+import {
+  assistantOwner,
+  identity,
+  demoEnabled,
+  staffingRequests,
+} from "../session";
 import { signOut } from "../actions";
 import { isRole } from "../roles";
 import { ThemeToggle } from "../theme-toggle";
@@ -116,6 +121,7 @@ export default async function Workspace({
       user={{ role, department, display_name }}
       logout={logout}
       requests={requests}
+      assistant={assistantOwner(user)}
       selected={selected}
       commands={role === "candidate" ? undefined : loadCommands}
     />

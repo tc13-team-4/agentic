@@ -136,6 +136,10 @@ pub(crate) struct SaveDraft {
     /// The version last loaded or saved. Use 0 to create the draft.
     version: i32,
     content: StaffingContent,
+    /// The assistant proposed this content and the manager confirmed it. This records
+    /// an audit event and can only change a draft that was never submitted.
+    #[serde(default)]
+    assisted: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -477,10 +481,12 @@ pub(crate) async fn save_staffing(
         version,
         content,
         reply,
+        assisted,
     } = body(draft)?;
-    if reply
-        .as_ref()
-        .is_some_and(|r| version == 0 || r.chars().count() > 2000 || r.contains('\0'))
+    if assisted && version == 0
+        || reply
+            .as_ref()
+            .is_some_and(|r| version == 0 || r.chars().count() > 2000 || r.contains('\0'))
     {
         return Err(StatusCode::BAD_REQUEST.into());
     }
@@ -496,15 +502,38 @@ pub(crate) async fn save_staffing(
         sqlx::query(
             "UPDATE doxa.staffing_requests
             SET draft = $3,reply=$5, version = version + 1, updated_at = now()
-            WHERE id = $1 AND manager_id = $2 AND (status='clarification' or (status='draft' and $5 is null)) AND version = $4",
+            WHERE id = $1 AND manager_id = $2 AND ((status='clarification' and not $6) or (status='draft' and $5 is null)) AND version = $4",
         )
         .bind(id)
         .bind(user)
         .bind(Jsonb(&content))
         .bind(version)
         .bind(&reply)
+        .bind(assisted)
     };
-    query.execute(&state.db).await?;
+    let mut tx = state.db.begin().await?;
+    let saved = query.execute(&mut *tx).await?.rows_affected() == 1;
+    if saved && assisted {
+        // HR can read this event but not the draft, so it names no content.
+        audit::append(
+            &mut tx,
+            NewEvent {
+                actor: user,
+                campaign: None,
+                category: AuditCategory::Confirmation,
+                action: "staffing_request.assistant_edit_confirmed",
+                resource_type: "staffing_request",
+                resource_id: id,
+                label: "Staffing request draft",
+                revision: None,
+                profile: ProfileAt::NotCreated,
+                reason: Some("Proposed by the AI assistant and confirmed by the author."),
+                source_event: None,
+            },
+        )
+        .await?;
+    }
+    tx.commit().await?;
     // Never return a newer tab's version as the receipt for this save.
     let current = state.staffing_record(id, user, Role::Manager).await?;
     // A retry after a lost response already holds this content.
