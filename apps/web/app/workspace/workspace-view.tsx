@@ -13,7 +13,7 @@ import Sidebar from "./sidebar";
 import Requests from "./staffing/requests";
 import AuditLink from "./audit/nav-link";
 import { SubmittedRequests } from "./staffing/records";
-import type { StaffingRecord, StaffingSummary } from "./staffing/store";
+import type { Result, StaffingRecord, StaffingSummary } from "./staffing/store";
 import CommandPalette from "./commands/command-palette";
 import type { Loaded } from "./commands/load";
 import { useRequestView } from "./use-request-view";
@@ -26,6 +26,7 @@ export default function WorkspaceView({
   home = "/workspace",
   children,
   requests,
+  selected,
   commands,
 }: {
   user: Omit<components["schemas"]["Identity"], "id">;
@@ -35,6 +36,7 @@ export default function WorkspaceView({
   home?: string;
   children?: React.ReactNode;
   /** Null when loading failed. Omitted in the standalone preview, which saves nothing. */
+  selected?: Result;
   requests?: StaffingSummary[] | null;
   commands?: () => Promise<Loaded>;
 }) {
@@ -133,7 +135,12 @@ export default function WorkspaceView({
             department={user.department ?? ""}
           />
         ) : user.role === "hr" || user.role === "recruiter" ? (
-          <SubmittedRequests role={user.role} records={requests ?? null} />
+          <SubmittedRequests
+            key={selected?.record?.id ?? (selected ? "missing" : "list")}
+            selected={selected}
+            role={user.role}
+            records={requests ?? null}
+          />
         ) : (
           <div className="work">
             <h1>{title}</h1>

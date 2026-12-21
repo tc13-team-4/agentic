@@ -1,13 +1,13 @@
 "use client";
 import "./staffing.css";
 
-import { useState, useRef } from "react";
+import { useRouter } from "next/navigation";
+import { useState, useRef, useTransition } from "react";
 import { ArrowLeft, ChevronRight, Check, X } from "lucide-react";
 import { EmptyState } from "@doxa/ui";
 import { roles } from "../../roles";
 import { Review } from "./review";
 import {
-  loadRequest,
   reviewRequest,
   type Result,
   type StaffingRecord,
@@ -253,15 +253,16 @@ export function RecordView({
 
 export function SubmittedRequests({
   records,
+  selected,
   role,
 }: {
   records: StaffingSummary[] | null;
+  selected?: Result;
   role: "hr" | "recruiter";
 }) {
-  const [record, setRecord] = useState<StaffingRecord>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [items, setItems] = useState(records);
+  const router = useRouter();
+  const [busy, navigate] = useTransition();
+  const [record, setRecord] = useState(selected?.record);
   const [filter, setFilter] = useState("All");
   const hr = role === "hr";
   const { title, empty, note } = roles[role];
@@ -274,7 +275,7 @@ export function SubmittedRequests({
   };
   const rank = (r: StaffingSummary) =>
     r.status === "submitted" ? 0 : r.status === "clarification" ? 1 : 2;
-  const visible = items
+  const visible = records
     ?.filter((r) => filter === "All" || groups[r.status] === filter)
     .sort(
       (a, b) =>
@@ -283,33 +284,21 @@ export function SubmittedRequests({
           ? a.target_date.localeCompare(b.target_date)
           : 0),
     );
-  function show(r: StaffingRecord) {
-    setRecord(r);
-    setItems(
-      (list) =>
-        list?.map((item) =>
-          item.id === r.id
-            ? {
-                ...item,
-                status: r.status,
-                submission: r.submission,
-                updated_at: r.updated_at,
-                job_title: r.content.jobTitle,
-                department: r.content.department,
-                target_date: r.content.targetDate,
-                vacancies: r.content.vacancies,
-              }
-            : item,
-        ) ?? null,
+  if (selected?.error)
+    return (
+      <div className="work">
+        <a className="quiet" href="/workspace">
+          Back to requests
+        </a>
+        <p role="alert">{selected.error}</p>
+      </div>
     );
-    window.scrollTo(0, 0);
-  }
   if (record)
     return (
       <RecordView
         record={record}
-        close={() => setRecord(undefined)}
-        update={hr ? show : undefined}
+        close={() => router.push("/workspace")}
+        update={hr ? setRecord : undefined}
       />
     );
   return (
@@ -334,7 +323,6 @@ export function SubmittedRequests({
         </h2>
       )}
       {busy && <p role="status">Opening request…</p>}
-      {error && <p role="alert">{error}</p>}
       {!visible ? (
         <p role="alert">
           Staffing requests could not be loaded. Refresh to try again.
@@ -343,13 +331,7 @@ export function SubmittedRequests({
         <RecordList
           records={visible}
           disabled={() => busy}
-          open={async (id) => {
-            setBusy(true);
-            const result = await attempt(loadRequest(id));
-            setBusy(false);
-            setError(result.error ?? "");
-            if (result.record) show(result.record);
-          }}
+          open={(id) => navigate(() => router.push("/workspace?request=" + id))}
         />
       ) : (
         <EmptyState title={filter === "All" ? empty : "No matching requests"}>
