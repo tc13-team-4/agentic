@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 from pydantic import BaseModel, TypeAdapter
 
-from assistant.contract import Choice, Context, Link
+from assistant.contract import Choice, Context, Link, Message
 
 SHOWN = 8
 FORM = Link(label="New staffing request", href="/workspace?view=new-request")
@@ -26,6 +26,8 @@ MONTHS = [
     "Nov",
     "Dec",
 ]
+# The interface adds one of these to the reply once the user has answered a card.
+SETTLED = ("Change saved.", "Added to the form.", "Preview dismissed.")
 # Words that name no request in particular.
 COMMON = {
     *("a", "an", "the", "my", "our", "your", "for", "of", "in", "on", "to", "and"),
@@ -89,6 +91,15 @@ async def list_requests(context: Context) -> list[Summary]:
     response = await context.api.get("/v1/staffing-requests")
     response.raise_for_status()
     return TypeAdapter(list[Summary]).validate_json(response.content)
+
+
+def pending(messages: list[Message], ends: tuple[str, ...] = SETTLED) -> list[Message]:
+    """Drops what came before the last card the user answered with one of `ends`."""
+    for index in range(len(messages) - 1, -1, -1):
+        message = messages[index]
+        if message.role == "assistant" and any(s in message.content for s in ends):
+            return messages[index + 1 :]
+    return messages
 
 
 def words(text: str) -> set[str]:

@@ -1,7 +1,8 @@
 "use client";
 import "./staffing.css";
 
-import { ProposalProvider } from "./suggestions";
+import { ProposalProvider, type Batch } from "./suggestions";
+import { fillStated, topics, type Facts, type Proposal } from "./guide";
 import { Assistant } from "./assistant";
 import { MessagesSquare } from "lucide-react";
 import { EmptyState } from "@doxa/ui";
@@ -140,6 +141,7 @@ export default function Requests({
     setOpen: setAssistantOpen,
     setEditing: setEditingDraft,
     onSaved,
+    onFill,
   } = useChat();
   const editingDraft = unsaved && saved?.version ? saved.id : null;
   useEffect(() => {
@@ -161,7 +163,31 @@ export default function Requests({
   });
   useEffect(() => onSaved((record) => applySaved(record)), [onSaved]);
 
+  const [batch, setBatch] = useState<Batch | null>(null);
+  /** Set after the assistant filled the form. Holds what differs from it. */
+  const [filled, setFilled] = useState<Proposal[] | null>(null);
+  const applyFacts = useEffectEvent((facts: Facts) => {
+    if (busy || editingDraft) return false;
+    // A saved draft without edits closes and stays as it is.
+    if (!unsaved) start(blank, null);
+    const before = unsaved ? request : blank;
+    const { next, kept } = fillStated(before, blank, facts);
+    for (const field of Object.keys(facts) as (keyof Facts)[])
+      if (next[field] !== before[field])
+        form.setValue(field, next[field], { shouldDirty: true });
+    setBatch(kept.length ? { base: next, items: kept } : null);
+    setFilled(kept);
+    setNotice(null);
+    setRecord(null);
+    go(0);
+    setOpen(true);
+    return true;
+  });
+  useEffect(() => onFill((facts) => applyFacts(facts)), [onFill]);
+
   function start(content: StaffingRequest, saved: Saved | null) {
+    setBatch(null);
+    setFilled(null);
     form.reset(content);
     setSaved(saved);
     setReply(saved?.reply ?? "");
@@ -271,6 +297,7 @@ export default function Requests({
       setSaved({ id, version, content: "" });
     }
     setBusy(submit ? "submit" : "save");
+    setFilled(null);
     setNotice(null);
     let result: Result = {};
     let current = version;
@@ -451,6 +478,7 @@ export default function Requests({
   const current = steps[step];
   const guideOpen = chat && !assistantOpen;
   const grid = current?.id === "grid";
+  const differing = batch?.items.filter((item) => filled?.includes(item)) ?? [];
   const gaps = checklist(request).map((check) => check.messages);
   function go(index: number, edit = false) {
     setStep(index);
@@ -458,7 +486,7 @@ export default function Requests({
   }
   return (
     <FormProvider {...form}>
-      <ProposalProvider r={request}>
+      <ProposalProvider r={request} batch={batch} setBatch={setBatch}>
         <div className="request-shell" inert={busy === "submit"}>
           <div className="request mx-auto max-w-[800px] px-5 py-6 sm:px-9 sm:py-8">
             <div className="flex items-center justify-between gap-3">
@@ -562,6 +590,23 @@ export default function Requests({
                     : "Ask Doxa"}
               </button>
             </div>
+            {filled && (
+              <div role="status" className="notice mb-5">
+                <p>
+                  Your stated details are in the form. Nothing is saved until
+                  you choose Save draft.
+                </p>
+                {differing.length > 0 && (
+                  <p>
+                    Your own entries stay where they differ:{" "}
+                    {[...new Set(differing.map((p) => topics[p.field]))].join(
+                      ", ",
+                    )}
+                    . Accept or dismiss the suggestion beside each one.
+                  </p>
+                )}
+              </div>
+            )}
             {notice && (!notice.issues || notice.content === content) && (
               <div role="alert" className="notice mb-5">
                 {notice.issues ? (

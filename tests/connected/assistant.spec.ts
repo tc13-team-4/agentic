@@ -387,3 +387,167 @@ test("other roles have no assistant", async ({ page, world }) => {
     );
   }
 });
+
+const facts = {
+  jobTitle: "Backend developer",
+  department: "",
+  justification: "",
+  targetDate: "",
+  vacancies: [{ location: "Algiers", count: "2" }],
+  responsibilities: [],
+  essential: [],
+  preferred: [],
+  trainable: [],
+  uncategorized: ["Rust", "PostgreSQL"],
+};
+const need =
+  "We need two backend developers in Algiers next month, with Rust and PostgreSQL.";
+const filled = (data: object) => ({
+  message: "Review these details. Nothing is saved.",
+  blocks: [{ kind: "staffing_fill", data }],
+});
+const fillCard = (page: Page) =>
+  panel(page)
+    .getByRole("region", { name: "Fill in a new staffing request" })
+    .last();
+const add = (page: Page) =>
+  fillCard(page).getByRole("button", { name: "Add to the form" });
+
+test("stated facts fill the form as unsaved entries, and only Save draft saves them", async ({
+  page,
+  world,
+}) => {
+  world.answer(filled(facts));
+  await ask(page, need);
+  const changes = fillCard(page).getByRole("list", { name: "Changes" });
+  await expect(changes.getByRole("listitem")).toHaveCount(2);
+  await expect(changes).toContainText("Algiers: 2");
+  await expect(fillCard(page)).toContainText(
+    "Choose a category for Rust, PostgreSQL.",
+  );
+  await expect(add(page)).toBeDisabled();
+  await fillCard(page).getByLabel("Rust").selectOption("essential");
+  await expect(add(page)).toBeDisabled();
+  await fillCard(page).getByLabel("PostgreSQL").selectOption("trainable");
+  await add(page).click();
+
+  await expect(fillCard(page)).toContainText("Nothing is saved until");
+  await expect(page.getByLabel("Job title")).toHaveValue("Backend developer");
+  await expect(page.getByLabel("Department")).toHaveValue("Sales");
+  await expect(page.getByLabel("Location 1", { exact: true })).toHaveValue(
+    "Algiers",
+  );
+  await expect(page.getByLabel("Vacancies 1", { exact: true })).toHaveValue(
+    "2",
+  );
+  await expect(page.getByLabel("Target date")).toHaveValue("");
+  await expect(page.getByLabel("Hiring justification")).toHaveValue("");
+  await expect(
+    page.getByText("Unsaved changes", { exact: true }),
+  ).toBeVisible();
+  expect(world.writes).toHaveLength(0);
+
+  // A later answer completes the same request without asking again.
+  world.answer(
+    filled({
+      ...facts,
+      targetDate: "2099-04-01",
+      essential: ["Rust"],
+      trainable: ["PostgreSQL"],
+      uncategorized: [],
+    }),
+  );
+  await ask(page, "1 April 2099");
+  await add(page).click();
+  await expect(page.getByLabel("Target date")).toHaveValue("2099-04-01");
+  await expect(page.getByText("Your own entries stay")).toHaveCount(0);
+  await page.getByRole("button", { name: "Requirements", exact: true }).click();
+  await expect(page.getByLabel("Move Rust", { exact: true })).toHaveValue(
+    "essential",
+  );
+  await expect(page.getByLabel("Move PostgreSQL", { exact: true })).toHaveValue(
+    "trainable",
+  );
+  await expect(page.getByLabel("Responsibility 1")).toHaveCount(0);
+  expect(world.writes).toHaveLength(0);
+  expect(JSON.stringify(world.turns.at(-1))).toContain("Added to the form.");
+
+  await click(page, "Save draft");
+  await expect.poll(() => world.writes.length).toBe(1);
+  expect(world.writes[0].content).toMatchObject({
+    jobTitle: "Backend developer",
+    justification: "",
+    responsibilities: [],
+  });
+  expect(world.writes[0].assisted).toBeFalsy();
+});
+
+test("the manager's own entries stay and each difference is a choice", async ({
+  page,
+  world,
+}) => {
+  await click(page, "New request");
+  await page.getByLabel("Job title").fill("Platform engineer");
+  await page.getByLabel("Location 1", { exact: true }).fill("Oran");
+  world.answer(
+    filled({ ...facts, uncategorized: [], targetDate: "2099-04-01" }),
+  );
+  await ask(page, need);
+  await click(page, "Dismiss preview");
+  await expect(fillCard(page)).toContainText("Nothing was changed.");
+  await expect(page.getByLabel("Job title")).toHaveValue("Platform engineer");
+  await expect(page.getByLabel("Target date")).toHaveValue("");
+
+  await ask(page, need);
+  await add(page).click();
+  await expect(page.getByLabel("Target date")).toHaveValue("2099-04-01");
+  await expect(page.getByLabel("Job title")).toHaveValue("Platform engineer");
+  await expect(page.getByLabel("Location 1", { exact: true })).toHaveValue(
+    "Oran",
+  );
+  await expect(
+    page.getByText("Your own entries stay where they differ"),
+  ).toContainText("Job title, Vacancies");
+  await click(page, "Accept Backend developer");
+  await expect(page.getByLabel("Job title")).toHaveValue("Backend developer");
+  await click(page, "Dismiss Algiers × 2");
+  await expect(page.getByLabel("Location 1", { exact: true })).toHaveValue(
+    "Oran",
+  );
+  await expect(page.getByText("Your own entries stay")).toHaveCount(0);
+  expect(world.writes).toHaveLength(0);
+});
+
+test("facts never replace a saved draft", async ({ page, world }) => {
+  await openDraft(page);
+  await page.getByLabel("Job title").fill("My unsaved title");
+  world.answer(filled({ ...facts, uncategorized: [] }));
+  await ask(page, need);
+  await expect(fillCard(page)).toContainText("unsaved edits to a saved draft");
+  await expect(add(page)).toBeDisabled();
+  await expect(page.getByLabel("Job title")).toHaveValue("My unsaved title");
+
+  await page.getByLabel("Job title").fill("Account Manager");
+  await add(page).click();
+  await expect(
+    page.getByRole("heading", { name: "New staffing request" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Job title")).toHaveValue("Backend developer");
+  expect(world.writes).toHaveLength(0);
+  await click(page, "Save draft");
+  await expect.poll(() => world.writes.length).toBe(1);
+  // Version 0 creates a request, so the open draft is not the target.
+  expect(world.writes[0].version).toBe(0);
+});
+
+test("on a phone the form is visible once it is filled", async ({
+  page,
+  world,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  world.answer(filled({ ...facts, uncategorized: [] }));
+  await ask(page, need);
+  await add(page).click();
+  await expect(panel(page)).toBeHidden();
+  await expect(page.getByLabel("Job title")).toHaveValue("Backend developer");
+});
