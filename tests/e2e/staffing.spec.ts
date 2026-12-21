@@ -32,7 +32,7 @@ async function hiringNeed(page: Page) {
     .fill(
       "Two new contracts in western Algeria require dedicated account coverage.",
     );
-  await page.getByLabel("Target date").fill("2027-04-01");
+  await page.getByLabel("Target date").fill("2099-04-01");
 }
 
 test("each added location needs a unique name and a positive whole count", async ({
@@ -87,7 +87,7 @@ test("preview incomplete fields and move between steps without losing input", as
   await click(page, "Edit hiring need");
   await expect(page.getByLabel("Job title")).toHaveValue("Account Manager");
 });
-test("My requests keeps the unfinished preview in the current tab", async ({
+test("My requests keeps the unfinished request in the current tab", async ({
   page,
 }) => {
   await hiringNeed(page);
@@ -96,7 +96,9 @@ test("My requests keeps the unfinished preview in the current tab", async ({
   await page.getByRole("button", { name: "Open navigation" }).click();
   await page.getByRole("link", { name: "My requests" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
-  await page.getByRole("button", { name: "Resume preview" }).click();
+  await page
+    .getByRole("button", { name: /^Resume (preview|request)$/ })
+    .click();
   await expect(page.getByLabel("Location 1", { exact: true })).toHaveValue(
     "Oran",
   );
@@ -142,7 +144,7 @@ for (const width of [1366, 375])
       "Account Manager",
       "Sales",
       "Two new contracts",
-      "April 1, 2027",
+      "April 1, 2099",
       "Oran",
       "2 vacancies",
       "Tlemcen",
@@ -156,7 +158,7 @@ for (const width of [1366, 375])
       await expect(review).toContainText(text);
     await expect(
       page.getByRole("button", { name: /submit|save/i }),
-    ).toHaveCount(0);
+    ).toHaveCount(process.env.PREVIEW_ONLY ? 0 : 2);
     await click(page, "Edit requirements");
     await add(page, "Preferred skills", "Three years in sales");
     await click(page, "Return to review");

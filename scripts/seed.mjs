@@ -77,6 +77,12 @@ try {
       [id, name, role, role === "manager" ? "Sales" : null],
     );
   }
+  await db.query(
+    await readFile(
+      new URL("../supabase/seed-audit.sql", import.meta.url),
+      "utf8",
+    ),
+  );
   console.log("Six demo accounts ready.");
 } finally {
   await db.end();

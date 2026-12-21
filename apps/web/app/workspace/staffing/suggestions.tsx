@@ -83,7 +83,7 @@ export function Suggestions({ field }: { field?: string }) {
           <section
             className={
               field
-                ? "flex flex-wrap items-center gap-x-3 rounded-md bg-indigo-50/70 px-3 py-1 text-sm wrap-anywhere"
+                ? "flex flex-wrap items-center gap-x-3 rounded-md bg-(--badge)/70 px-3 py-1 text-sm wrap-anywhere"
                 : "border-b border-(--line) pb-3"
             }
             key={i}

@@ -5,6 +5,7 @@ import { cookieName, demoEnabled } from "./session";
 import { roles } from "./roles";
 import { signIn } from "./actions";
 import Submit from "./submit";
+import { ThemeToggle } from "./theme-toggle";
 
 export default async function SignInPage({
   searchParams,
@@ -15,6 +16,7 @@ export default async function SignInPage({
   if (!error && (await cookies()).has(cookieName)) redirect("/workspace");
   return (
     <main className="entry">
+      <ThemeToggle />
       <div className="signin">
         <Wordmark />
         <h1>Sign in</h1>

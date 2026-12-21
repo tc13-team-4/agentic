@@ -1,0 +1,399 @@
+use super::*;
+use crate::app;
+use axum::{
+    body::{Body, to_bytes},
+    http::{Request, header::AUTHORIZATION},
+};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+fn account_manager() -> Value {
+    json!({
+        "jobTitle": "Account Manager",
+        "department": "Sales",
+        "justification": "Two new contracts need dedicated coverage.",
+        "targetDate": "2099-04-01",
+        "vacancies": [
+            {"location": "Oran", "count": "2"},
+            {"location": "Tlemcen", "count": "1"}
+        ],
+        "responsibilities": ["Manage accounts and renewals."],
+        "essential": ["French", "English"],
+        "preferred": [],
+        "trainable": ["CRM"],
+        "criteria": []
+    })
+}
+
+fn issues(change: impl FnOnce(&mut Value)) -> Vec<(String, String)> {
+    let mut value = account_manager();
+    change(&mut value);
+    serde_json::from_value::<StaffingContent>(value)
+        .unwrap()
+        .normalized()
+        .issues()
+        .into_iter()
+        .map(|issue| (issue.path, issue.message))
+        .collect()
+}
+
+#[test]
+fn a_complete_request_has_no_issues() {
+    assert_eq!(issues(|_| {}), []);
+    assert_eq!(issues(|r| r["vacancies"][0]["count"] = json!("002")), []);
+}
+
+#[test]
+fn missing_and_blank_fields_are_reported_by_path() {
+    let found = issues(|r| {
+        r["jobTitle"] = json!("  ");
+        r["justification"] = json!("");
+        r["department"] = json!("");
+        r["responsibilities"] = json!([]);
+        r["essential"] = json!([]);
+        r["vacancies"] = json!([]);
+    });
+    let paths: Vec<_> = found.iter().map(|(path, _)| path.as_str()).collect();
+    assert_eq!(
+        paths,
+        [
+            "jobTitle",
+            "department",
+            "justification",
+            "vacancies",
+            "responsibilities",
+            "essential"
+        ]
+    );
+    assert_eq!(
+        issues(|r| r["responsibilities"] = json!([" "]))[0].0,
+        "responsibilities.0"
+    );
+}
+
+#[test]
+fn vacancy_counts_must_be_positive_whole_numbers() {
+    for count in [
+        "0", "000", "-1", "1.5", "", " 2", "two", "+1", "٢", "1000000",
+    ] {
+        let found = issues(|r| r["vacancies"][1]["count"] = json!(count));
+        assert_eq!(found.len(), 1, "{count:?}");
+        assert_eq!(found[0].0, "vacancies.1.count", "{count:?}");
+    }
+}
+
+#[test]
+fn target_date_must_be_a_real_iso_date() {
+    for date in ["", "2027-02-30", "2027-4-1", "next month", "2099-04-01 "] {
+        let found = issues(|r| r["targetDate"] = json!(date));
+        assert_eq!(found[0].0, "targetDate", "{date:?}");
+    }
+}
+
+#[test]
+fn target_date_cannot_be_in_the_past() {
+    let on = |days| (today() + TimeDelta::days(days)).to_string();
+    assert_eq!(
+        issues(|r| r["targetDate"] = json!(on(-1))),
+        [("targetDate".into(), "Choose today or a later date.".into())]
+    );
+    assert!(issues(|r| r["targetDate"] = json!(on(0))).is_empty());
+}
+
+#[test]
+fn repeated_sites_and_skills_are_rejected() {
+    let found = issues(|r| r["vacancies"][1]["location"] = json!(" ORAN "));
+    assert_eq!(found[0].1, "This location is already listed.");
+    let found = issues(|r| r["trainable"] = json!(["french"]));
+    assert_eq!(found[0].0, "trainable.0");
+}
+
+#[test]
+fn incomplete_criteria_are_rejected_but_grid_gaps_are_not() {
+    let row = |anchors: Value| {
+        json!([{
+            "skill": "French",
+            "criterion": "Explain a contract",
+            "method": "Role-play",
+            "anchors": anchors
+        }])
+    };
+    let unscored = json!(["", "", "", "", ""]);
+    assert_eq!(issues(|r| r["criteria"] = row(unscored)), []);
+    let found = issues(|r| r["criteria"] = row(json!(["Only one"])));
+    assert_eq!(found[0].0, "criteria.0");
+}
+
+#[tokio::test]
+async fn anonymous_staffing_calls_are_unauthorized() {
+    let id = Uuid::new_v4();
+    for (method, path) in [
+        ("GET", String::new()),
+        ("GET", format!("/{id}")),
+        ("PUT", format!("/{id}")),
+        ("POST", format!("/{id}/submit")),
+    ] {
+        let request = Request::builder()
+            .method(method)
+            .uri(format!("/v1/staffing-requests{path}"))
+            .body(Body::empty())
+            .unwrap();
+        let response = app(crate::tests::test_state())
+            .oneshot(request)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+}
+
+/// Uses a migrated database and a stand-in auth provider that treats the token as the user ID.
+struct Api(AppState);
+
+impl Api {
+    async fn start() -> Self {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut state = crate::tests::test_state();
+        state.auth_url = format!("http://{}/user", listener.local_addr().unwrap());
+        let url = std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL");
+        state.db = PgPool::connect(&url).await.unwrap();
+        tokio::spawn(async move {
+            let user = |headers: HeaderMap| async move {
+                let token = headers[AUTHORIZATION].to_str().unwrap();
+                Json(json!({"id": token.trim_start_matches("Bearer ")}))
+            };
+            axum::serve(listener, Router::new().route("/user", get(user)))
+                .await
+                .unwrap();
+        });
+        Self(state)
+    }
+
+    async fn account(&self, role: &str) -> Uuid {
+        let id = Uuid::new_v4();
+        sqlx::query("INSERT INTO auth.users (id) VALUES ($1)")
+            .bind(id)
+            .execute(&self.0.db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO doxa.departments (name) VALUES ('Sales') ON CONFLICT DO NOTHING")
+            .execute(&self.0.db)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO doxa.accounts (id, display_name, role, department_id)
+            SELECT $1, 'Synthetic ' || $2, $2::doxa.workspace_role, id
+            FROM doxa.departments WHERE name = 'Sales'",
+        )
+        .bind(id)
+        .bind(role)
+        .execute(&self.0.db)
+        .await
+        .unwrap();
+        id
+    }
+
+    async fn call(
+        &self,
+        user: Uuid,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+    ) -> (u16, Value) {
+        let request = Request::builder()
+            .method(method)
+            .uri(format!("/v1/staffing-requests{path}"))
+            .header(AUTHORIZATION, format!("Bearer {user}"))
+            .header("content-type", "application/json")
+            .body(body.map_or(Body::empty(), |value| Body::from(value.to_string())))
+            .unwrap();
+        let response = app(self.0.clone()).oneshot(request).await.unwrap();
+        let status = response.status().as_u16();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+
+    async fn read(&self, user: Uuid, id: Uuid) -> (u16, Value) {
+        self.call(user, "GET", &format!("/{id}"), None).await
+    }
+
+    async fn save(&self, user: Uuid, id: Uuid, version: i32, content: &Value) -> (u16, Value) {
+        let body = json!({"version": version, "content": content});
+        self.call(user, "PUT", &format!("/{id}"), Some(body)).await
+    }
+
+    async fn submit(&self, user: Uuid, id: Uuid, version: i32) -> (u16, Value) {
+        let body = json!({"version": version});
+        self.call(user, "POST", &format!("/{id}/submit"), Some(body))
+            .await
+    }
+
+    async fn lists(&self, user: Uuid, id: Uuid) -> bool {
+        let (status, list) = self.call(user, "GET", "", None).await;
+        assert_eq!(status, 200);
+        list.as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["id"] == json!(id))
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL with the migrations applied"]
+async fn a_draft_is_private_until_its_revision_reaches_hr() {
+    let api = Api::start().await;
+    let manager = api.account("manager").await;
+    let other = api.account("manager").await;
+    let hr = api.account("hr").await;
+    let recruiter = api.account("recruiter").await;
+    let id = Uuid::new_v4();
+
+    let mut draft = account_manager();
+    draft["responsibilities"] = json!([]);
+    draft["vacancies"][1]["count"] = json!("0");
+    let (status, saved) = api.save(manager, id, 0, &draft).await;
+    assert_eq!((status, &saved["version"]), (200, &json!(1)));
+    let (_, reopened) = api.read(manager, id).await;
+    assert_eq!(reopened["content"], draft);
+    assert_eq!(reopened["submission"], Value::Null);
+
+    // Nobody else can discover, read, change or submit the draft.
+    for user in [other, hr] {
+        assert!(!api.lists(user, id).await);
+        assert_eq!(api.read(user, id).await.0, 404);
+    }
+    for version in [0, 1] {
+        assert_eq!(api.save(other, id, version, &draft).await.0, 404);
+    }
+    assert_eq!(api.submit(other, id, 1).await.0, 404);
+    assert_eq!(api.save(hr, id, 1, &draft).await.0, 403);
+    assert_eq!(api.submit(hr, id, 1).await.0, 403);
+    assert_eq!(api.call(recruiter, "GET", "", None).await.0, 403);
+    assert_eq!(api.read(recruiter, id).await.0, 403);
+
+    // A rejected submission changes nothing.
+    let (status, invalid) = api.submit(manager, id, 1).await;
+    assert_eq!(status, 422);
+    assert_eq!(invalid["issues"][0]["path"], "vacancies.1.count");
+    assert_eq!(invalid["issues"][1]["path"], "responsibilities");
+    assert_eq!(invalid["issues"].as_array().unwrap().len(), 2);
+    assert_eq!(api.read(manager, id).await, (200, reopened));
+
+    let mut complete = account_manager();
+    complete["jobTitle"] = json!(" Account Manager ");
+    assert_eq!(api.save(manager, id, 1, &complete).await.0, 200);
+    let (status, record) = api.submit(manager, id, 2).await;
+    assert_eq!(status, 200);
+    assert_eq!(record["status"], "submitted");
+    assert_eq!(record["content"], account_manager());
+    assert_eq!(record["submission"]["revision"], 1);
+    assert_eq!(record["submission"]["submitted_by"], "Synthetic manager");
+    let (actor, recent): (Uuid, bool) = sqlx::query_as(
+        "SELECT submitted_by, now() - submitted_at < interval '5 minutes'
+        FROM doxa.staffing_request_revisions WHERE request_id = $1",
+    )
+    .bind(id)
+    .fetch_one(&api.0.db)
+    .await
+    .unwrap();
+    assert_eq!((actor, recent), (manager, true));
+
+    // HR and the owner read the same revision. It can no longer be edited.
+    assert!(api.lists(hr, id).await);
+    assert_eq!(api.read(hr, id).await, (200, record.clone()));
+    assert!(!api.lists(other, id).await);
+    assert_eq!(api.read(other, id).await.0, 404);
+    assert_eq!(api.save(manager, id, 2, &complete).await.0, 409);
+    assert_eq!(api.submit(manager, id, 2).await, (200, record));
+    for sql in [
+        "UPDATE doxa.staffing_request_revisions SET revision = 9",
+        "DELETE FROM doxa.staffing_request_revisions",
+        "TRUNCATE doxa.staffing_request_revisions",
+    ] {
+        let error = sqlx::query(sql).execute(&api.0.db).await.unwrap_err();
+        assert!(error.to_string().contains("cannot be changed"), "{error}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL with the migrations applied"]
+async fn repeated_and_concurrent_writes_keep_one_request_and_one_revision() {
+    let api = Api::start().await;
+    let manager = api.account("manager").await;
+    let id = Uuid::new_v4();
+    let first = account_manager();
+    let (a, b) = tokio::join!(
+        api.save(manager, id, 0, &first),
+        api.save(manager, id, 0, &first)
+    );
+    assert_eq!((a.0, b.0), (200, 200));
+    assert_eq!((&a.1["version"], &b.1["version"]), (&json!(1), &json!(1)));
+
+    // Two tabs edit the same version. One wins and the other is told to reload.
+    let mut left = first.clone();
+    left["jobTitle"] = json!("Left tab");
+    let mut right = first.clone();
+    right["jobTitle"] = json!("Right tab");
+    let (a, b) = tokio::join!(
+        api.save(manager, id, 1, &left),
+        api.save(manager, id, 1, &right)
+    );
+    assert_eq!((a.0.min(b.0), a.0.max(b.0)), (200, 409));
+    let winner = if a.0 == 200 { &left } else { &right };
+    assert_eq!(&api.read(manager, id).await.1["content"], winner);
+    // Retrying the winning save after a lost response is safe.
+    let (status, retried) = api.save(manager, id, 1, winner).await;
+    assert_eq!((status, &retried["version"]), (200, &json!(2)));
+
+    // A stale tab cannot submit content that the manager has not seen.
+    assert_eq!(api.submit(manager, id, 1).await.0, 409);
+    let (a, b, c) = tokio::join!(
+        api.submit(manager, id, 2),
+        api.submit(manager, id, 2),
+        api.submit(manager, id, 2)
+    );
+    assert_eq!((a.0, b.0, c.0), (200, 200, 200));
+    assert_eq!(a.1, b.1);
+    assert_eq!(b.1, c.1);
+    let revisions: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM doxa.staffing_request_revisions WHERE request_id = $1",
+    )
+    .bind(id)
+    .fetch_one(&api.0.db)
+    .await
+    .unwrap();
+    assert_eq!(revisions, 1);
+    let events: Vec<(Uuid, String, i32)> = sqlx::query_as(
+        "SELECT actor_id, action, revision FROM doxa.audit_events WHERE resource_id = $1",
+    )
+    .bind(id)
+    .fetch_all(&api.0.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        events,
+        [(manager, "staffing_request.submitted".to_owned(), 1)]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL with the migrations applied"]
+async fn malformed_drafts_are_refused_without_a_record() {
+    let api = Api::start().await;
+    let manager = api.account("manager").await;
+    let id = Uuid::new_v4();
+    let mut unknown = account_manager();
+    unknown["approved"] = json!(true);
+    assert_eq!(api.save(manager, id, 0, &unknown).await.0, 400);
+    let mut null = account_manager();
+    null["jobTitle"] = json!("Account\u{0}Manager");
+    assert_eq!(api.save(manager, id, 0, &null).await.0, 400);
+    let mut large = account_manager();
+    large["justification"] = json!("x".repeat(300_000));
+    assert_eq!(api.save(manager, id, 0, &large).await.0, 413);
+    assert_eq!(api.save(manager, id, 3, &account_manager()).await.0, 404);
+    assert!(!api.lists(manager, id).await);
+}

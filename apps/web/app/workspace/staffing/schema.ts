@@ -4,6 +4,7 @@ export const emptyLocation = { location: "", count: "1" };
 const count = z
   .string()
   .regex(/^0*[1-9]\d*$/, "Enter a whole number of 1 or more.")
+  .refine((value) => !/^0*[1-9]\d{6}/.test(value), "Enter 999,999 or fewer.")
   .transform((value) => value.replace(/^0+/, ""));
 const vacancies = z
   .array(
@@ -41,6 +42,9 @@ export const methods = [
   "Work sample",
   "Technical test",
 ] as const;
+// The server applies the same rule in Algiers time.
+const today = () =>
+  new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Algiers" });
 export const criterionSchema = z.object({
   skill: z.string().trim().min(1),
   criterion: z.string().trim().min(1),
@@ -62,7 +66,9 @@ export const requestSchema = z.object({
   jobTitle: z.string().trim().min(1, "Enter a job title."),
   department: z.string().trim().min(1, "Enter a department."),
   justification: z.string().trim().min(1, "Explain why you need to hire."),
-  targetDate: z.iso.date("Choose a target date."),
+  targetDate: z.iso
+    .date("Choose a target date.")
+    .refine((date) => date >= today(), "Choose today or a later date."),
 });
 export type StaffingRequest = z.infer<typeof requestSchema>;
 

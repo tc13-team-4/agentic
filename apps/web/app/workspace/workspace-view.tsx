@@ -4,22 +4,37 @@ import { useState } from "react";
 import { Wordmark, EmptyState } from "@doxa/ui";
 import type { components } from "@doxa/api-client";
 import { roles } from "../roles";
+import { ThemeToggle } from "../theme-toggle";
 import Sidebar from "./sidebar";
 import Requests from "./staffing/requests";
+import AuditLink from "./audit/nav-link";
+import { SubmittedRequests } from "./staffing/records";
+import type { StaffingRecord, StaffingSummary } from "./staffing/store";
+import CommandPalette from "./commands/command-palette";
+import type { Loaded } from "./commands/load";
+import { useRequestView } from "./use-request-view";
 
 export default function WorkspaceView({
   user,
   logout,
   connected = false,
   home = "/workspace",
+  children,
+  requests,
+  commands,
 }: {
   user: Omit<components["schemas"]["Identity"], "id">;
   logout?: React.ReactNode;
   connected?: boolean;
   home?: string;
+  children?: React.ReactNode;
+  /** Null when loading failed. Omitted in the standalone preview, which saves nothing. */
+  requests?: StaffingSummary[] | null;
+  commands?: () => Promise<Loaded>;
 }) {
   const { label, title, Icon, empty, note } = roles[user.role];
-  const [requestOpen, setRequestOpen] = useState(false);
+  const [requestOpen, setRequestOpen] = useRequestView(home);
+  const [record, setRecord] = useState<StaffingRecord | null>(null);
   const candidate = user.role === "candidate";
   const nav = (
     <nav aria-label="Workspace">
@@ -36,15 +51,17 @@ export default function WorkspaceView({
             return;
           event.preventDefault();
           event.currentTarget.closest("dialog")?.close();
+          setRecord(null);
           setRequestOpen(false);
           window.scrollTo(0, 0);
         }}
-        aria-current="page"
+        aria-current={children ? undefined : "page"}
         title={title}
       >
         <Icon size={18} />
         <span>{title}</span>
       </a>
+      {user.role === "hr" && <AuditLink current={!!children} />}
     </nav>
   );
   return (
@@ -59,6 +76,7 @@ export default function WorkspaceView({
       )}
       <main className="content">
         <div className="identity">
+          {commands && <CommandPalette load={commands} />}
           <div>
             <strong>{user.display_name}</strong>
             <span>
@@ -66,15 +84,25 @@ export default function WorkspaceView({
               {user.department && " · " + user.department}
             </span>
           </div>
-          {logout}
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            {logout}
+          </div>
         </div>
-        {user.role === "manager" ? (
+        {children ? (
+          children
+        ) : user.role === "manager" ? (
           <Requests
             connected={connected}
+            initial={requests}
             open={requestOpen}
             setOpen={setRequestOpen}
+            record={record}
+            setRecord={setRecord}
             department={user.department ?? ""}
           />
+        ) : user.role === "hr" ? (
+          <SubmittedRequests records={requests ?? null} />
         ) : (
           <div className="work">
             <h1>{title}</h1>
