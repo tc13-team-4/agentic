@@ -122,6 +122,7 @@ export default async function Workspace({
       logout={logout}
       requests={requests}
       assistant={assistantOwner(user)}
+      selected={selected}
       commands={role === "candidate" ? undefined : loadCommands}
     />
   );
