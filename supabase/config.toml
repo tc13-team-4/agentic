@@ -8,4 +8,5 @@ site_url = "http://localhost:3000"
 enable_signup = false
 
 [auth.email]
-enable_signup = false
+# Enable the email provider for existing users. The global flag blocks registration.
+enable_signup = true

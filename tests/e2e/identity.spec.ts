@@ -36,3 +36,19 @@ test("a manager can only read their own identity", async ({ request }) => {
     (await request.get(base + hr.id, { headers: manager.headers })).status(),
   ).toBe(403);
 });
+
+test("email sign-in is enabled while public registration is disabled", async ({
+  request,
+}) => {
+  const settings = await request.get(
+    process.env.SUPABASE_URL + "/auth/v1/settings",
+    {
+      headers: { apikey: process.env.SUPABASE_PUBLISHABLE_KEY! },
+    },
+  );
+  expect(settings.status()).toBe(200);
+  expect(await settings.json()).toMatchObject({
+    disable_signup: true,
+    external: { email: true },
+  });
+});
