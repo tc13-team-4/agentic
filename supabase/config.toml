@@ -1,0 +1,11 @@
+project_id = "doxa-hire"
+
+[db]
+major_version = 17
+
+[auth]
+site_url = "http://localhost:3000"
+enable_signup = false
+
+[auth.email]
+enable_signup = false

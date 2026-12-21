@@ -1,0 +1,11 @@
+{
+  "name": "@doxa/ui",
+  "private": true,
+  "exports": "./index.tsx",
+  "peerDependencies": {
+    "react": "^19"
+  },
+  "devDependencies": {
+    "@types/react": "^19"
+  }
+}
