@@ -86,6 +86,8 @@ const recordActions = {
   clarify: { verb: "Reply to HR", target: "request" },
   posting: { verb: "Prepare posting", target: "preparation" },
   rubric: { verb: "Finalize rubric", target: "preparation" },
+  launch: { verb: "Review launch", target: "preparation" },
+  activate: { verb: "Activate campaign", target: "preparation" },
 } as const;
 
 /**
