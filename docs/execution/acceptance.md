@@ -33,6 +33,9 @@ Use a resettable dataset and six separate sessions. Start with a new manager req
 
 ## 3. Search for evidence across languages
 
+- [ ] Create synthetic English and French CVs with names in headers, footers and body text, a name in the filename, email, phone, street address, birth date, nationality, government ID, profile links and a photo. Capture the exact inputs passed to BGE-M3 in a test double. No personal details, filenames, identifiers or raw metadata reach the model, keyword index or model excerpts. Verify that skills, responsibilities and project evidence remain searchable.
+- [ ] Keep opaque source references and page coordinates outside embedding text. Resolve a citation to the original private PDF only after rechecking access. When redaction fails or a passage is ambiguous, withhold it for review. Verify retries never fall back to raw text. Rebuild affected indexes when redaction rules change, even for an unchanged PDF.
+
 **Question to test** — “Which CVs mention Power BI and banking? Show whether Power BI was used on the banking project.”
 
 The following passages were checked locally in the supplied ZIP. Link these files to a test campaign for this check. The examples test evidence interpretation, without establishing an exhaustive answer for the collection.

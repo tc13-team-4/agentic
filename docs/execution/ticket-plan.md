@@ -267,6 +267,7 @@ The checks below summarize the published acceptance criteria. Each GitHub issue 
 
 **Search CVs with citations** · Backlog 27, 28
 
+- [ ] Redact names, contact details and other personal identifiers before embedding. Index only professional evidence. Keep the original private file and identity mapping separate. Quarantine uncertain extractions and verify the embedding inputs with the [privacy checks](acceptance.md#3-search-for-evidence-across-languages).
 - [ ] Use permission-filtered hybrid retrieval with multilingual embeddings and exact keywords. Preserve section, page and highlight location. Reindex changed documents only.
 - [ ] Check CV-0047, CV-0162 and CV-0311. Separate training and unrelated projects, show uncertainty and return exact counts through authorized queries.
 - [ ] Use local BGE-M3 vectors, Supabase pgvector and keyword retrieval with page coordinates. Restrict sources before model context, send only needed excerpts and keep local search available offline.

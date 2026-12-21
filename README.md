@@ -1,0 +1,34 @@
+# Doxa Hire
+
+A recruitment workspace with six roles. [B01](https://github.com/tc13-team-4/agentic/issues/2) covers authentication, account access and workspace navigation. Requests and campaigns arrive in later [tickets](docs/execution/ticket-plan.md).
+
+## Start locally
+
+Install Node 24+, pnpm 12.30.1, stable Rust with Cargo, uv, Python 3.12+ and the Supabase CLI. Use a dedicated development project with email sign-in enabled and public registration disabled. Keep private CVs, extracted data and credentials outside source control.
+
+1. Run `pnpm install --frozen-lockfile` and `cp .env.example .env`.
+2. For hosted development, link the isolated project with `supabase link --project-ref YOUR_DEV_REF`. Check `supabase db push --dry-run` and apply the migrations with `supabase db push`. Fill in the project URL, publishable or legacy anon key and PostgreSQL connection string in `.env`. Use the direct or session pooler URL with TLS. The Auth project and database must match.
+3. Alternatively, run `supabase start` with Docker. It applies the migrations and SQL seed on a clean instance. Use the URL, database URL and anon key from `supabase status`. To reset only the local demo database, run `supabase db reset` and repeat the account seed.
+4. For a synthetic demo, set `DEMO_MODE=true`, generate a password with `openssl rand -hex 24`, and set `DEMO_PASSWORD`. Supply the project's legacy service role key as `SUPABASE_SERVICE_ROLE_KEY` for `pnpm seed`, then remove the key from the file. The seed creates six confirmed accounts through the Auth Admin API. Repeating it updates demo passwords. Never enable demo access on a project with real data.
+5. Run `pnpm dev` and open [Doxa Hire](http://localhost:3000). Select a demo identity or use its email and the configured password. The email prefix is one of `manager`, `hr`, `recruiter`, `coordinator`, `assessor` or `candidate`, followed by `@demo.doxa.test`.
+
+With demo mode disabled, provision an Auth account and link its UUID to a role in `doxa.accounts` through a trusted admin connection. Managers also require a department. The app has no public registration. The sign-in cookie expires with the access token. Sign in again after expiry.
+
+## Services
+
+| Service | Run independently from the repository root | Check |
+|---|---|---|
+| Next.js | `pnpm --filter @doxa/web dev` | [Sign in](http://localhost:3000) |
+| Axum | `cargo run --manifest-path services/api/Cargo.toml` | [Database health](http://127.0.0.1:8080/health) · [OpenAPI](http://127.0.0.1:8080/openapi.json) |
+| FastAPI | `uv run --directory services/ai uvicorn main:app --port 8000` | [Health](http://127.0.0.1:8000/health) |
+
+For independent starts, export `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` for web and API. Pass `DATABASE_URL` only to Axum and demo settings only to web. The root command handles this separation. FastAPI needs no credentials. Next.js calls Axum on loopback. Axum asks Supabase Auth to validate the bearer token and resolves the role from PostgreSQL on every identity read.
+
+## Verification
+
+- Run `pnpm generate` after API changes. Commit the generated TypeScript contract with the API. Run `pnpm lint` and `pnpm build`.
+- In `services/api`, run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`.
+- In `services/ai`, run `uv sync --locked`, `uv run ruff check`, `uv run ruff format --check`, `uv run mypy .` and `uv run python -m pytest`.
+- With the seeded demo running, install Chromium using `pnpm exec playwright install chromium` and run `pnpm e2e`. To include the demo-disabled test, build the web app, start a second instance with `node --env-file=.env scripts/dev.mjs --non-demo`, then run `NON_DEMO_URL=http://localhost:3010 pnpm e2e`. CI runs both modes against isolated local services.
+
+[Acceptance scenarios](docs/execution/acceptance.md) include the future CV redaction checks. B01 does not ingest or embed documents.
