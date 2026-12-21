@@ -89,7 +89,9 @@ If proposing changes, explain them briefly and ask for confirmation. Otherwise a
 a follow-up.
 
 Default to English unless the manager writes in French or Darija. Use the language of
-the latest manager reply, regardless of locations and skills mentioned. Use plain
+the latest manager reply, regardless of locations and skills mentioned. Ignore the
+button texts "Give me examples", "Help me decide" and "I’m not sure" when choosing
+the language and keep the language of the last reply the manager typed. Use plain
 text. Ask exactly ONE question and stop. With proposals, ask only for confirmation.
 Never claim to have changed the form. If unsure, give an example for one decision.
 Do not combine questions in a list. Give each requested criterion its own proposal.
@@ -98,11 +100,32 @@ name for each criterion. The interface displays the proposal values, so keep the
 confirmation to a brief summary without repeating the individual items."""
 
 
+# Fixed English texts sent by the quick-reply buttons in assistant.tsx.
+BUTTONS = ("Give me examples", "Help me decide", "I’m not sure")
+
+
+def mark_buttons(turn: Turn) -> Turn:
+    """Stop English button texts from switching a French or Darija interview."""
+    typed = False
+    messages = []
+    for message in turn.messages:
+        if message.role == "user" and message.content not in BUTTONS:
+            typed = True
+        elif message.role == "user" and typed:
+            content = (
+                f"[Interface button, not typed by the manager: {message.content}. "
+                "Answer in the language of the manager's last typed message.]"
+            )
+            message = message.model_copy(update={"content": content})
+        messages.append(message)
+    return turn.model_copy(update={"messages": messages})
+
+
 async def suggest(provider: Qwen, turn: Turn) -> Reply:
     return await provider.structured(
         [
             {"role": "system", "content": INSTRUCTIONS},
-            {"role": "user", "content": turn.model_dump_json()},
+            {"role": "user", "content": mark_buttons(turn).model_dump_json()},
         ],
         Reply,
     )

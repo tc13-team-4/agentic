@@ -89,3 +89,38 @@ def test_guide_recovers_without_echoing_gateway_data(
     )
     assert response.status_code == expected
     assert "test-secret" not in response.text
+
+
+@pytest.mark.parametrize(
+    "button", ["Give me examples", "Help me decide", "I’m not sure"]
+)
+@pytest.mark.parametrize("typed", ["Je cherche un commercial", None])
+def test_buttons_do_not_set_the_reply_language(
+    monkeypatch: pytest.MonkeyPatch, button: str, typed: str | None
+) -> None:
+    monkeypatch.setenv("DOXA_GUIDE_TOKEN", "private")
+    sent: list[str] = []
+
+    async def gateway(
+        self: httpx.AsyncClient, request: httpx.Request, **kwargs: object
+    ) -> httpx.Response:
+        data = json.loads(json.loads(request.content)["messages"][-1]["content"])
+        sent.extend(m["content"] for m in data["messages"])
+        content = json.dumps({"message": "Pourquoi ?", "proposals": []})
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": content}}]}
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", gateway)
+    messages = [{"role": "user", "content": text} for text in (typed, button) if text]
+    response = TestClient(app).post(
+        "/staffing/guide",
+        json={**turn, "messages": messages},
+        headers={"Authorization": "Bearer private"},
+    )
+    assert response.status_code == 200
+    if typed:
+        assert sent[0] == typed
+        assert button in sent[1] and "not typed by the manager" in sent[1]
+    else:
+        assert sent == [button]

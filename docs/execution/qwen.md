@@ -25,28 +25,29 @@ The command uses fixed inputs only, including one deliberately invalid synthetic
 
 ## Capability matrix
 
-Timings below come from the final diagnostic run, with additional controls identified separately. Across three runs, basic chat took 1,474, 5,719 and 1,019 ms. The sample is too small for a latency guarantee. No feature was conclusively ruled out. After this run the adapter began accepting a forced tool call that ends with `stop`. That change is covered by offline tests only. Repeat the live run to confirm it.
+Timings below come from the final diagnostic run, with additional controls identified separately. Across five runs, basic chat took 1,474, 5,719, 1,019, 1,903 and 2,438 ms. The sample is too small for a latency guarantee. No feature was conclusively ruled out.
 
 | Capability | Verification method | Observed result | Status | Limitations | Recommended fallback |
 |---|---|---|---|---|---|
-| Authentication | Send valid bearer, then dummy bearer | Completion accepted, dummy denied in 913 ms | Supported | Checks access for this route only | Check access with ETIC and stay local |
+| Authentication | Send valid bearer, then dummy bearer | Completion accepted, dummy denied in 1,252 ms | Supported | Checks access for this route only | Check access with ETIC and stay local |
 | Model availability | Match response model to requested ID | ETIC omitted one route prefix, vendor/model matched exactly | Supported | No independent verification of weights | Confirm ambiguous IDs with ETIC |
-| Basic chat and latency | Exact one-word reply | Matched in 1,019 ms | Supported | Includes client setup | Manual or local guide |
-| System instruction | System color conflicts with user color | System color won in 6,284 ms | Supported | Single precedence check | Keep all controls server-side |
-| Conversation | Recall code after assistant turn | Correct in 476 ms | Supported | Short history only | Use confirmed form fields |
-| English | Total two groups of jobs | Correct in 474 ms | Supported | Comprehension only | Local English questionnaire |
-| French | Total two groups in French | Correct in 361 ms | Supported | No fluency assessment | Manual entry |
-| Algerian Darija | Arabic-script headcount question | Correct in 837 ms | Supported | One dialect sample | Manual entry |
-| French and Darija | Mixed French and Latin-script Darija totals | Missed 6 on repeated probes, 1,261 ms in final run | Inconclusive | A separate repeat gave 5. Arithmetic and interpretation cannot be isolated | Enter and confirm each site count manually |
-| JSON and fallback | Prompt for preview with count 3, validate locally | Correct action and typed count in 957 ms | Supported | No native features required | Reject invalid suggestions, stay local |
-| Native structured output | Send strict JSON Schema without schema in text | Valid nested object in 733 ms | Supported | A match cannot establish universal enforcement | Prompted JSON and validation |
-| Native tool call | Force one PreviewCount function | One validated count of 3 in 627 ms | Supported | Flat arguments only, no execution | Prompted JSON and validation |
-| Nested tool arguments | Require an object inside Preview | Argument encoded as a string, rejected in 561 ms | Inconclusive | Also observed with automatic tool choice | Never coerce or dispatch. Use validated JSON |
-| Streaming | Require SSE content, expected text and done marker | Complete in 692 ms | Supported | No measurement of buffering or first token | Non-streamed chat |
-| Timeout | Impose a 10 ms client deadline | Client stopped in 12 ms | Supported | Gateway deadline unknown | Keep draft, retry later |
-| Invalid response | Validate a plaintext completion as a proposal | Rejected in 2,622 ms including generation | Supported | Controlled mismatch, malformed envelopes tested offline | Discard response |
+| Basic chat and latency | Exact one-word reply | Matched in 2,438 ms | Supported | Includes client setup | Manual or local guide |
+| System instruction | System color conflicts with user color | System color won in 1,333 ms | Supported | Single precedence check | Keep all controls server-side |
+| Conversation | Recall code after assistant turn | Correct in 1,343 ms | Supported | Short history only | Use confirmed form fields |
+| English | Total two groups of jobs | Correct in 1,569 ms | Supported | Comprehension only | Local English questionnaire |
+| French | Total two groups in French | Correct in 1,563 ms | Supported | No fluency assessment | Manual entry |
+| Algerian Darija | Arabic-script headcount question | Correct in 1,566 ms | Supported | One dialect sample | Manual entry |
+| French and Darija | Mixed French and Latin-script Darija totals | Missed 6 on repeated probes, 1,506 ms in final run | Inconclusive | A separate repeat gave 5. Arithmetic and interpretation cannot be isolated | Enter and confirm each site count manually |
+| JSON and fallback | Prompt for preview with count 3, validate locally | Correct action and typed count in 1,006 ms | Supported | No native features required | Reject invalid suggestions, stay local |
+| Native structured output | Send strict JSON Schema without schema in text | Valid nested object in 1,604 ms | Supported | A match cannot establish universal enforcement | Prompted JSON and validation |
+| Native tool call | Force one PreviewCount function | One validated count of 3 in 1,501 ms | Supported | Flat arguments only, no execution | Prompted JSON and validation |
+| Nested tool arguments | Require an object inside Preview | Argument encoded as a string, rejected in 1,567 ms | Inconclusive | Also observed with automatic tool choice | Never coerce or dispatch. Use validated JSON |
+| Streaming | Require SSE content, expected text and done marker | Complete in 1,231 ms | Supported | No measurement of buffering or first token | Non-streamed chat |
+| Timeout | Impose a 10 ms client deadline | Client stopped, 666 ms including client setup | Supported | Gateway deadline unknown | Keep draft, retry later |
+| Invalid response | Validate a plaintext completion as a proposal | Rejected in 1,154 ms including generation | Supported | Controlled mismatch, malformed envelopes tested offline | Discard response |
 | Failure handling | Dummy credential and separate invalid-model control | Auth denied, unknown model returned HTTP 400 | Supported | No induced outage or quota exhaustion | Check configuration, continue locally |
-| Staffing interview | Four synthetic turns through the same FastAPI suggestion function | Final structured checks passed in 4,669 ms | Supported | Earlier attempts had multiple questions, changed language or expanded skill names | Ask about one skill at a time, review each field |
+| Staffing interview | Four synthetic turns through the same FastAPI suggestion function | Final structured checks passed in 4,992 ms | Supported | Earlier attempts had multiple questions, changed language or expanded skill names | Ask about one skill at a time, review each field |
+| Reply language after a quick-reply button | English, French and Darija staffing turns, three buttons, 36 requests through the suggestion function | 36 of 36 replies kept the language | Supported | Separate scripted check. Language detected by script and common words. A prompt rule alone kept 16 of 24 | Server marks button clicks as not typed by the manager |
 | Context window, quotas, retention | Inspect ordinary response metadata | No request or token limit headers observed | Untested | No load test or retention agreement | Keep turns small and synthetic, confirm terms with ETIC |
 
 ## Connected walkthrough
