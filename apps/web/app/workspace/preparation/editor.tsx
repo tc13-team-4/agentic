@@ -9,6 +9,7 @@ import { Grid, Criteria } from "../staffing/grid";
 import { type StaffingRequest } from "../staffing/schema";
 import { preparationRequest, type Package } from "./store";
 import { PostingEditor, PostingPreview, Sites, startPosting } from "./posting";
+import { LaunchStatus, LaunchVersions } from "./launch";
 import "../staffing/staffing.css";
 
 function progress(version: number, submitted: boolean) {
@@ -67,7 +68,7 @@ export default function Preparation({
         setPostingDirty(false);
         if (submit) invalidateInbox();
         setSaved(!submit);
-        if (!submit) form.reset(form.getValues());
+        form.reset(form.getValues());
       } else setError(result.error ?? "Could not save your work.");
     } catch {
       setError("Doxa is unavailable. Try again shortly.");
@@ -100,10 +101,19 @@ export default function Preparation({
         <span>
           Rubric · {progress(data.rubric_version, data.rubric_submitted)}
         </span>
-        {data.posting_submitted && data.rubric_submitted && (
+        {data.stage === "review" && (
           <strong className="text-(--accent)">Ready for HR review</strong>
         )}
       </div>
+      <LaunchStatus
+        data={data}
+        id={id}
+        role={role}
+        update={(next) => {
+          setData(next);
+          setPreview(false);
+        }}
+      />
       <details className="border-b border-(--line) pb-4">
         <summary className="cursor-pointer text-sm font-medium">
           Approved request · Read only
@@ -111,26 +121,28 @@ export default function Preparation({
         <Review request={r} />
       </details>
       {role === "hr" ? (
-        <>
-          {data.posting ? (
-            <PostingPreview posting={data.posting} request={r} />
-          ) : (
-            <p>Awaiting posting submission.</p>
-          )}
-          {data.rubric ? (
-            <>
-              <h2 className="font-semibold">Evaluation rubric</h2>
-              <Criteria rows={data.rubric} />
-            </>
-          ) : (
-            <p>Awaiting rubric submission.</p>
-          )}
-        </>
+        !data.stage && (
+          <>
+            {data.posting ? (
+              <PostingPreview posting={data.posting} request={r} />
+            ) : (
+              <p>Awaiting posting submission.</p>
+            )}
+            {data.rubric ? (
+              <>
+                <h2 className="font-semibold">Evaluation rubric</h2>
+                <Criteria rows={data.rubric} />
+              </>
+            ) : (
+              <p>Awaiting rubric submission.</p>
+            )}
+          </>
+        )
       ) : claimed ? (
         <p>Another recruiter owns this posting.</p>
       ) : (
         <>
-          {submitted && (
+          {submitted && (!data.stage || data.stage === "review") && (
             <p role="status" className="text-sm font-medium text-(--accent)">
               Submitted for HR review
             </p>
@@ -260,6 +272,11 @@ export default function Preparation({
           </dialog>
         </>
       )}
+      <LaunchVersions
+        versions={data.versions}
+        request={r}
+        review={role === "hr"}
+      />
     </div>
   );
 }

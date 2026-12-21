@@ -98,6 +98,7 @@ function Task({
   department,
   action,
   revision,
+  launch_version,
   since,
   reminder,
 }: components["schemas"]["InboxItem"]) {
@@ -108,13 +109,27 @@ function Task({
       destination: "request",
     },
     posting: {
-      label: "Prepare posting",
-      note: "Approved · Sourcing plan required",
+      label: launch_version ? "Revise posting" : "Prepare posting",
+      note: launch_version
+        ? `Version ${launch_version} reopened`
+        : "Approved · Sourcing plan required",
       destination: "preparation",
     },
     rubric: {
-      label: "Finalize rubric",
-      note: "Approved · Scoring guidance required",
+      label: launch_version ? "Revise rubric" : "Finalize rubric",
+      note: launch_version
+        ? `Version ${launch_version} reopened`
+        : "Approved · Scoring guidance required",
+      destination: "preparation",
+    },
+    launch: {
+      label: "Review launch",
+      note: `Version ${launch_version} · Posting, strategy and rubric`,
+      destination: "preparation",
+    },
+    activate: {
+      label: "Activate campaign",
+      note: `Version ${launch_version} approved · Record channels used`,
       destination: "preparation",
     },
     review: {

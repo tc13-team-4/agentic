@@ -187,7 +187,8 @@ for (const first of ["posting", "rubric"])
         await click(actor, "Sign out");
         await expect(actor.getByLabel("Email address")).toBeVisible();
         await signIn(actor, role);
-        expect(await tasks(actor, id)).toEqual([]);
+        // Only HR has the next step, to review the launch.
+        expect(await tasks(actor, id)).toEqual(actor === hr ? ["launch"] : []);
       }
       const result = await (await get(hr, preparation)).json();
       expect(result).toMatchObject({
