@@ -21,18 +21,12 @@ def test_guide_is_private_by_default() -> None:
 def test_qwen_proposals_require_validation(
     monkeypatch: pytest.MonkeyPatch, valid: bool
 ) -> None:
-    for key, value in {
-        "DOXA_GUIDE_TOKEN": "private",
-        "QWEN_CHAT_URL": "https://test.invalid/completions",
-        "QWEN_MODEL": "qwen",
-        "QWEN_API_KEY": "synthetic",
-    }.items():
-        monkeypatch.setenv(key, value)
+    monkeypatch.setenv("DOXA_GUIDE_TOKEN", "private")
 
     async def gateway(
         self: httpx.AsyncClient, request: httpx.Request, **kwargs: object
     ) -> httpx.Response:
-        assert request.headers["authorization"] == "Bearer synthetic"
+        assert request.headers["authorization"] == "Bearer private-key"
         assert json.loads(request.content)["model"] == "qwen"
         result = {
             "message": "Confirmez-vous cette compétence ?",
@@ -56,4 +50,42 @@ def test_qwen_proposals_require_validation(
         ]
     else:
         assert response.status_code == 502
-        assert "synthetic" not in response.text
+        assert "private-key" not in response.text
+
+
+@pytest.mark.parametrize(
+    ("failure", "expected"),
+    [
+        (401, 503),
+        (429, 429),
+        (400, 502),
+        (503, 503),
+        ("timeout", 504),
+        ("broken", 502),
+        ("offline", 503),
+    ],
+)
+def test_guide_recovers_without_echoing_gateway_data(
+    monkeypatch: pytest.MonkeyPatch, failure: int | str, expected: int
+) -> None:
+    monkeypatch.setenv("DOXA_GUIDE_TOKEN", "private")
+
+    async def gateway(
+        self: httpx.AsyncClient, request: httpx.Request, **kwargs: object
+    ) -> httpx.Response:
+        if failure == "timeout":
+            raise httpx.ReadTimeout("test-secret")
+        if failure == "offline":
+            raise httpx.ConnectError("test-secret")
+        return httpx.Response(
+            200 if failure == "broken" else int(failure),
+            request=request,
+            text="test-secret",
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", gateway)
+    response = TestClient(app).post(
+        "/staffing/guide", json=turn, headers={"Authorization": "Bearer private"}
+    )
+    assert response.status_code == expected
+    assert "test-secret" not in response.text

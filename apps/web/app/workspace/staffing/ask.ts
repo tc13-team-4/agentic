@@ -51,6 +51,14 @@ export async function askDoxa(data: unknown) {
       cache: "no-store",
       signal: AbortSignal.timeout(22000),
     });
+    if (res.status === 429 || res.status === 504) {
+      const reason = res.status === 429 ? "Qwen is busy." : "Qwen timed out.";
+      return {
+        error:
+          reason +
+          " Your reply is still here. Check it against the local question or try Qwen again later.",
+      };
+    }
     if (!res.ok) return null;
     return replySchema.safeParse(await res.json()).data ?? null;
   } catch {

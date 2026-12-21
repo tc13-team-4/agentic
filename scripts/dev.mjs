@@ -10,6 +10,7 @@ const {
   SUPABASE_PUBLISHABLE_KEY,
   QWEN_CHAT_URL,
   QWEN_MODEL,
+  QWEN_TIMEOUT_SECONDS,
   QWEN_API_KEY,
   DOXA_GUIDE_TOKEN,
   ...base
@@ -74,7 +75,7 @@ if (process.argv.includes("--non-demo")) {
       "--port",
       "8000",
     ],
-    { ...guide, QWEN_CHAT_URL, QWEN_API_KEY, QWEN_MODEL },
+    { ...guide, QWEN_CHAT_URL, QWEN_API_KEY, QWEN_MODEL, QWEN_TIMEOUT_SECONDS },
   );
   run(
     "pnpm",
