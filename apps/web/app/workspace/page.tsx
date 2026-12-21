@@ -11,12 +11,14 @@ import {
   staffingRequests,
 } from "../session";
 import { signOut } from "../actions";
-import { isRole } from "../roles";
+import { isRole, roles } from "../roles";
 import { ThemeToggle } from "../theme-toggle";
 import { loadRequest } from "./staffing/store";
 import WorkspaceView from "./workspace-view";
 import { loadCommands } from "./commands/load";
 import { canOpenView } from "./view";
+import { myApplications } from "./candidate/load";
+import CandidatePortal from "./candidate/portal";
 
 export default async function Workspace({
   searchParams,
@@ -114,6 +116,15 @@ export default async function Workspace({
     : role === "manager" || role === "hr" || role === "recruiter"
       ? await staffingRequests()
       : undefined;
+  const portal =
+    role === "candidate" ? (
+      <CandidatePortal
+        title={roles.candidate.title}
+        empty={roles.candidate.empty}
+        note={roles.candidate.note}
+        applications={await myApplications()}
+      />
+    ) : undefined;
   return (
     <WorkspaceView
       viewer={user.id}
@@ -124,6 +135,7 @@ export default async function Workspace({
       assistant={assistantOwner(user)}
       selected={selected}
       commands={role === "candidate" ? undefined : loadCommands}
+      portal={portal}
     />
   );
 }

@@ -388,7 +388,7 @@ async fn documents_open_only_for_their_campaign_readers_and_active_assignments()
         (a.launch.recruiter, url(&app_a, &doc_b), 404),
         (b.launch.recruiter, url(&app_a, &doc_a), 404),
         (api.account("manager").await, url(&app_a, &doc_a), 403),
-        (candidate, url(&app_a, &doc_a), 403),
+        (api.account("candidate").await, url(&app_a, &doc_a), 404),
         (api.account("coordinator").await, url(&app_a, &doc_a), 403),
     ] {
         let (status, _, body) = get(api, user, &path).await;
@@ -444,3 +444,6 @@ async fn documents_open_only_for_their_campaign_readers_and_active_assignments()
             .all(|e| e.1 == "CV-0101 · CV opened" && e.2.is_none())
     );
 }
+
+#[path = "candidate_tests.rs"]
+mod candidate;
