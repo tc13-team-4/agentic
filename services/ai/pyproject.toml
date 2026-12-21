@@ -2,10 +2,16 @@
 name = "doxa-ai"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["fastapi>=0.115,<1", "uvicorn>=0.34,<1", "httpx>=0.28"]
+dependencies = [
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.34,<1",
+    "httpx>=0.28",
+    "pymupdf>=1.26,<2",
+]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.11", "mypy>=1.15"]
 
 [tool.mypy]
 strict = true
+untyped_calls_exclude = ["pymupdf"]
