@@ -13,8 +13,12 @@ test("signed-in staff find permitted actions by keyboard and denied ones stay cl
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
     await page.waitForLoadState("networkidle");
     await page.keyboard.press("ControlOrMeta+k");
+    // Record shortcuts depend on the seeded workflow; destinations do not.
     await expect(
-      page.getByRole("dialog", { name: "Find an action" }).getByRole("option"),
+      page
+        .getByRole("dialog", { name: "Find an action" })
+        .getByRole("option")
+        .filter({ hasNotText: ": " }),
     ).toHaveCount(count);
     await expect(page.getByRole("option", { name: /Inbox/ })).toBeVisible();
     await page.keyboard.press("Escape");
