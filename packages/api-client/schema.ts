@@ -29,34 +29,12 @@ export interface paths {
         };
         /**
          * Returns one stored document. Access is checked on every request: HR, the
-         *     campaign's recruiter, an assessor during an active assignment to this
-         *     application, or a manager while a question about it waits for their reply.
-         *     Anything else gets 404 and no content. Each opening is audited.
+         *     campaign's recruiter, or an assessor during an active assignment to this
+         *     application. Anything else gets 404 and no content. Each opening is audited.
          */
         get: operations["open_document"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/applications/{application}/inquiries": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * The campaign's recruiter asks the manager of its request about one
-         *     application. Another application or campaign returns 404, and a question
-         *     still waiting for a reply on this application returns 409.
-         */
-        post: operations["ask"];
         delete?: never;
         options?: never;
         head?: never;
@@ -179,15 +157,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/campaigns/{id}/inquiries": {
+    "/v1/campaigns/{id}/applications/page": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Questions on the campaign's applications, for HR and its recruiter. */
-        get: operations["campaign_inquiries"];
+        /** One page of the campaign's applications. */
+        get: operations["browse_applications"];
         put?: never;
         post?: never;
         delete?: never;
@@ -206,46 +184,6 @@ export interface paths {
         get: operations["list"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/inquiries/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * One question with its application. The addressed manager sees the
-         *     application's documents only while the question is open.
-         */
-        get: operations["read_inquiry"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/inquiries/{id}/reply": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * The addressed manager answers once. The answer closes the question and ends
-         *     the manager's access to the documents.
-         */
-        post: operations["reply"];
         delete?: never;
         options?: never;
         head?: never;
@@ -429,6 +367,27 @@ export interface components {
             source_id?: string | null;
             status: components["schemas"]["ApplicationStatus"];
         };
+        ApplicationPage: {
+            applications: components["schemas"]["Application"][];
+            campaign: components["schemas"]["CampaignSummary"];
+            /**
+             * Format: int64
+             * @description The page returned, after clamping.
+             */
+            page: number;
+            selected?: null | components["schemas"]["SelectedApplication"];
+            /** Format: int64 */
+            size: number;
+            /** @description Stages present in the campaign, with their counts. */
+            stages: components["schemas"]["StageCount"][];
+            /**
+             * Format: int64
+             * @description Applications matching the filters.
+             */
+            total: number;
+            /** @description Profile versions present in the campaign, with their counts. */
+            versions: components["schemas"]["VersionCount"][];
+        };
         /** @enum {string} */
         ApplicationStatus: "received";
         AuditActor: {
@@ -534,12 +493,6 @@ export interface components {
             applications: components["schemas"]["Application"][];
             campaign: components["schemas"]["CampaignSummary"];
         };
-        /** @description The questions on a campaign's applications, oldest first. */
-        CampaignInquiries: {
-            /** @description The caller is the campaign's recruiter and can ask a question. */
-            can_ask: boolean;
-            inquiries: components["schemas"]["Inquiry"][];
-        };
         CampaignSummary: {
             /** Format: int64 */
             applications: number;
@@ -593,15 +546,10 @@ export interface components {
             viewer: string;
         };
         /** @enum {string} */
-        InboxAction: "review" | "clarify" | "posting" | "rubric" | "launch" | "activate" | "inquiry";
+        InboxAction: "review" | "clarify" | "posting" | "rubric" | "launch" | "activate";
         InboxItem: {
             action: components["schemas"]["InboxAction"];
             department: string;
-            /**
-             * Format: uuid
-             * @description The recruiter's question, for an `inquiry` item.
-             */
-            inquiry?: string | null;
             job_title: string;
             /**
              * Format: int32
@@ -615,39 +563,6 @@ export interface components {
             revision: number;
             /** Format: date-time */
             since: string;
-        };
-        Inquiry: {
-            /** Format: uuid */
-            application_id: string;
-            /** Format: date-time */
-            asked_at: string;
-            asked_by: string;
-            /** Format: uuid */
-            id: string;
-            /** @description The manager the question is addressed to. */
-            manager: string;
-            question: string;
-            /** Format: date-time */
-            replied_at?: string | null;
-            /** @description Missing while the question is open. */
-            reply?: string | null;
-            /** @description The archive reference of the application, if imported. */
-            source_id?: string | null;
-        };
-        InquiryCampaign: {
-            /** Format: uuid */
-            id: string;
-            reference: string;
-            title: string;
-        };
-        /** @description One question with the single application it is about. */
-        InquiryContext: {
-            /** @description The manager sees the documents only while the question is open. */
-            application: components["schemas"]["Application"];
-            campaign: components["schemas"]["InquiryCampaign"];
-            /** @description The caller is the addressed manager and the question is open. */
-            can_reply: boolean;
-            inquiry: components["schemas"]["Inquiry"];
         };
         InvalidStaffing: {
             issues: components["schemas"]["Issue"][];
@@ -785,14 +700,6 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
-        QuestionInput: {
-            /** @description 1 to 1000 characters. */
-            question: string;
-        };
-        ReplyInput: {
-            /** @description 1 to 2000 characters. */
-            reply: string;
-        };
         /** @enum {string} */
         ReviewAction: "approve" | "deny" | "clarify";
         ReviewEntry: {
@@ -838,6 +745,19 @@ export interface components {
              */
             version: number;
         };
+        /** @description The selected application and where it sits in the filtered order. */
+        SelectedApplication: {
+            application: components["schemas"]["Application"];
+            /** Format: uuid */
+            next?: string | null;
+            /**
+             * Format: int64
+             * @description From 1, within the filtered and sorted applications.
+             */
+            position: number;
+            /** Format: uuid */
+            previous?: string | null;
+        };
         Source: {
             channel: components["schemas"]["Channel"];
             reason: string;
@@ -882,6 +802,11 @@ export interface components {
             updated_at: string;
             vacancies: components["schemas"]["Vacancy"][];
         };
+        StageCount: {
+            /** Format: int64 */
+            count: number;
+            status: components["schemas"]["ApplicationStatus"];
+        };
         Submission: {
             /** Format: int32 */
             revision: number;
@@ -896,6 +821,12 @@ export interface components {
         Vacancy: {
             count: string;
             location: string;
+        };
+        VersionCount: {
+            /** Format: int64 */
+            count: number;
+            /** Format: int32 */
+            version: number;
         };
     };
     responses: never;
@@ -984,67 +915,6 @@ export interface operations {
                 content?: never;
             };
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ask: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                application: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["QuestionInput"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Inquiry"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1382,9 +1252,29 @@ export interface operations {
             };
         };
     };
-    campaign_inquiries: {
+    browse_applications: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Part of a source ID or document name. CV text is never searched. */
+                q?: string;
+                /** @description Stage of the application, such as `received`. */
+                status?: string;
+                /** @description The profile version an application was received under. */
+                version?: number;
+                /** @description Only incomplete applications, or only complete ones. */
+                incomplete?: boolean;
+                sort?: "received" | "source" | "version";
+                order?: "asc" | "desc";
+                /** @description From 1. A page past the end returns the last page. */
+                page?: number;
+                /** @description From 1 to 100, 25 by default. */
+                size?: number;
+                /**
+                 * @description An application to return with its position and neighbours under the
+                 *     same filters and order.
+                 */
+                selected?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -1398,8 +1288,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CampaignInquiries"];
+                    "application/json": components["schemas"]["ApplicationPage"];
                 };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: {
                 headers: {
@@ -1451,112 +1347,6 @@ export interface operations {
                 content?: never;
             };
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    read_inquiry: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InquiryContext"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    reply: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReplyInput"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Inquiry"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -73,13 +73,13 @@ test("the manager answers about one application and cannot open the others", asy
 
   await recruiter.goto("/workspace/campaigns/" + campaign.id);
   const row = (source: string) =>
-    recruiter.getByRole("row").filter({ hasText: source });
-  const unrelated = await row("CV-9102")
-    .getByRole("link", { name: "CV-9102.pdf" })
-    .getAttribute("href");
-  const asked = await row("CV-9101")
-    .getByRole("link", { name: "CV-9101.pdf" })
-    .getAttribute("href");
+    recruiter.getByRole("region", { name: "Application " + source });
+  const open = async (source: string) => {
+    await recruiter.getByRole("link", { name: source, exact: true }).click();
+    return row(source).locator("iframe").getAttribute("src");
+  };
+  const unrelated = await open("CV-9102");
+  const asked = await open("CV-9101");
   await recruiter
     .getByRole("button", { name: "Ask the manager about CV-9101" })
     .click();

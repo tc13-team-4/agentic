@@ -156,7 +156,11 @@ test("the audit timeline denies edits, other campaigns and other roles", async (
     { headers: hr },
   );
   expect(await found.text()).not.toContain("Constantine");
-  expect(await found.json()).toHaveLength(2);
+  // Other specs launch "Account Manager" campaigns too, so count the seeded ones.
+  const seeded = ((await found.json()) as { id: string }[]).filter(({ id }) =>
+    id.startsWith("0a0d1700-"),
+  );
+  expect(seeded).toHaveLength(2);
   for (const path of [restricted, "0a0d1700-0000-4000-8000-000000000099"]) {
     await page.goto("/workspace/audit/campaigns/" + path);
     await expect(
