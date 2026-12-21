@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { EmptyState } from "@doxa/ui";
 import { roles } from "../../roles";
+import { useLinkedRequest } from "../use-linked-request";
 import { Review } from "./review";
 import {
   loadRequest,
@@ -120,6 +121,14 @@ export function SubmittedRequests({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const { title, empty, note } = roles.hr;
+  async function open(id: string) {
+    setBusy(true);
+    const result = await attempt(loadRequest(id));
+    setBusy(false);
+    setError(result.error ?? "");
+    setRecord(result.record);
+  }
+  useLinkedRequest(open);
   if (record)
     return <RecordView record={record} close={() => setRecord(undefined)} />;
   return (
@@ -135,17 +144,7 @@ export function SubmittedRequests({
           Staffing requests could not be loaded. Refresh to try again.
         </p>
       ) : records.length ? (
-        <RecordList
-          records={records}
-          disabled={() => busy}
-          open={async (id) => {
-            setBusy(true);
-            const result = await attempt(loadRequest(id));
-            setBusy(false);
-            setError(result.error ?? "");
-            setRecord(result.record);
-          }}
-        />
+        <RecordList records={records} disabled={() => busy} open={open} />
       ) : (
         <EmptyState title={empty}>{note}</EmptyState>
       )}

@@ -102,6 +102,10 @@ pub(crate) struct SaveDraft {
     /// The version last loaded or saved. Use 0 to create the draft.
     version: i32,
     content: StaffingContent,
+    /// The assistant proposed this content and the manager confirmed it. This records
+    /// an audit event and can only change an existing draft.
+    #[serde(default)]
+    assisted: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -443,7 +447,15 @@ pub(crate) async fn save_staffing(
     draft: Result<Json<SaveDraft>, JsonRejection>,
 ) -> Outcome<StaffingRecord> {
     let user = state.staffing_manager(&headers).await?;
-    let SaveDraft { version, content } = body(draft)?;
+    let SaveDraft {
+        version,
+        content,
+        assisted,
+    } = body(draft)?;
+    if assisted && version == 0 {
+        return Err(StatusCode::BAD_REQUEST.into());
+    }
+    let mut tx = state.db.begin().await?;
     let query = if version == 0 {
         sqlx::query_as::<_, (i32, DateTime<Utc>)>(
             "INSERT INTO doxa.staffing_requests (id, manager_id, draft) VALUES ($1, $2, $3)
@@ -464,7 +476,28 @@ pub(crate) async fn save_staffing(
         .bind(Jsonb(&content))
         .bind(version)
     };
-    if let Some((version, updated_at)) = query.fetch_optional(&state.db).await? {
+    if let Some((version, updated_at)) = query.fetch_optional(&mut *tx).await? {
+        if assisted {
+            // HR can read this event but not the draft, so it names no content.
+            audit::append(
+                &mut tx,
+                NewEvent {
+                    actor: user,
+                    campaign: None,
+                    category: AuditCategory::Confirmation,
+                    action: "staffing_request.assistant_edit_confirmed",
+                    resource_type: "staffing_request",
+                    resource_id: id,
+                    label: "Staffing request draft",
+                    revision: None,
+                    profile: ProfileAt::NotCreated,
+                    reason: Some("Proposed by the AI assistant and confirmed by the author."),
+                    source_event: None,
+                },
+            )
+            .await?;
+        }
+        tx.commit().await?;
         return Ok(Json(StaffingRecord {
             id,
             status: StaffingStatus::Draft,
@@ -474,6 +507,7 @@ pub(crate) async fn save_staffing(
             submission: None,
         }));
     }
+    tx.rollback().await?;
     let current = state.staffing_record(id, user, false).await?;
     // A retry after a lost response already holds this content.
     if current.status == StaffingStatus::Draft && current.content == content {

@@ -30,6 +30,12 @@ Only use synthetic data. In the isolated seeded demo above, set `QWEN_CHAT_URL` 
 
 The launcher supplies a temporary private token to web and FastAPI and passes the provider credential only to FastAPI. The guide requests plain JSON and validates proposals before showing them for confirmation. On failure it switches back to local guidance and keeps the unsent reply. See the [ETIC capability matrix and opt-in diagnostic](docs/execution/qwen.md) for configuration, limits and verification status.
 
+## Workspace assistant
+
+In the seeded demo, managers and HR can open **Assistant** in the workspace header. It answers status questions from Axum records. A manager can also describe a change to an existing draft, check the before and after values and confirm it. The confirmation sends the content on the card straight to Axum, which checks the role, owner and version again and adds an audit event with the save. Submitting, creating and deleting stay in the interface.
+
+Status works without Qwen. With Qwen configured, the typed messages are sent to it, so use synthetic data only. Conversations stay in the browser tab. Skills are registered in `services/ai/assistant/registry.py` and their cards in `apps/web/app/workspace/assistant/blocks.tsx`. The launcher creates `DOXA_ASSISTANT_TOKEN` for web and FastAPI in demo mode.
+
 ## Theme
 
 The app follows the system theme until someone picks Light or Dark from the theme menu. The browser remembers the choice. Use the tokens in [theme.css](apps/web/app/theme.css) for new UI, with `--on-accent` for text on `--accent`. `tests/connected/theme.spec.ts` checks both themes against WCAG AA.
@@ -42,7 +48,7 @@ The app follows the system theme until someone picks Light or Dark from the them
 | Axum | `cargo run --manifest-path services/api/Cargo.toml` | [Database health](http://127.0.0.1:8080/health) · [OpenAPI](http://127.0.0.1:8080/openapi.json) |
 | FastAPI | `uv run --directory services/ai uvicorn main:app --port 8000` | [Health](http://127.0.0.1:8000/health) |
 
-For independent starts, export `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` for web and API. Pass `DATABASE_URL` only to Axum and demo settings only to web. The root command handles this separation. FastAPI needs no credentials. Next.js calls Axum on loopback. Axum asks Supabase Auth to validate the bearer token and resolves the role from PostgreSQL on every identity read.
+For independent starts, export `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` for web and API. Pass `DATABASE_URL` only to Axum and demo settings only to web. The root command handles this separation. FastAPI needs no credentials. To use the assistant with independent starts, give web and FastAPI the same `DOXA_ASSISTANT_TOKEN`. Next.js calls Axum on loopback. Axum asks Supabase Auth to validate the bearer token and resolves the role from PostgreSQL on every identity read.
 
 ## Verification
 

@@ -397,3 +397,111 @@ async fn malformed_drafts_are_refused_without_a_record() {
     assert_eq!(api.save(manager, id, 3, &account_manager()).await.0, 404);
     assert!(!api.lists(manager, id).await);
 }
+
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL with the migrations applied"]
+async fn an_assistant_edit_is_saved_and_audited_once_after_every_check() {
+    let api = Api::start().await;
+    let manager = api.account("manager").await;
+    let other = api.account("manager").await;
+    let hr = api.account("hr").await;
+    let id = Uuid::new_v4();
+    let confirm = async |user: Uuid, version: i32, content: &Value| {
+        let body = json!({"version": version, "content": content, "assisted": true});
+        api.call(user, "PUT", &format!("/{id}"), Some(body)).await
+    };
+    let events = async || {
+        sqlx::query_as::<_, (Uuid, String, String, String, Option<i32>, Option<String>)>(
+            "SELECT actor_id, category::text, action, resource_label, revision, reason
+            FROM doxa.audit_events WHERE resource_id = $1 ORDER BY id",
+        )
+        .bind(id)
+        .fetch_all(&api.0.db)
+        .await
+        .unwrap()
+    };
+    let first = account_manager();
+    let mut changed = first.clone();
+    changed["targetDate"] = json!("2099-05-02");
+
+    // Chat never creates a request, and a normal save stays out of the log.
+    assert_eq!(confirm(manager, 0, &first).await.0, 400);
+    assert_eq!(api.save(manager, id, 0, &first).await.0, 200);
+    assert_eq!(confirm(other, 1, &changed).await.0, 404);
+    assert_eq!(confirm(hr, 1, &changed).await.0, 403);
+    assert_eq!(confirm(manager, 9, &changed).await.0, 409);
+    assert_eq!(events().await, []);
+
+    // The role is read again when the manager confirms.
+    let role = async |role: &str| {
+        sqlx::query("UPDATE doxa.accounts SET role = $2::doxa.workspace_role WHERE id = $1")
+            .bind(manager)
+            .bind(role)
+            .execute(&api.0.db)
+            .await
+            .unwrap();
+    };
+    role("recruiter").await;
+    assert_eq!(confirm(manager, 1, &changed).await.0, 403);
+    role("manager").await;
+    assert_eq!(api.read(manager, id).await.1["content"], first);
+    assert_eq!(events().await, []);
+
+    // A double click and a later retry return the same saved draft.
+    let (a, b) = tokio::join!(confirm(manager, 1, &changed), confirm(manager, 1, &changed));
+    assert_eq!((a.0, &a.1["version"]), (200, &json!(2)));
+    assert_eq!((b.0, &b.1), (200, &a.1));
+    assert_eq!(confirm(manager, 1, &changed).await, a);
+    assert_eq!(
+        events().await,
+        [(
+            manager,
+            "confirmation".to_owned(),
+            "staffing_request.assistant_edit_confirmed".to_owned(),
+            "Staffing request draft".to_owned(),
+            None,
+            Some("Proposed by the AI assistant and confirmed by the author.".to_owned()),
+        )]
+    );
+
+    // Newer work makes an old card stale. So does submitting the request.
+    assert_eq!(api.save(manager, id, 2, &first).await.0, 200);
+    assert_eq!(confirm(manager, 1, &changed).await.0, 409);
+    assert_eq!(api.read(manager, id).await.1["content"], first);
+    assert_eq!(api.submit(manager, id, 3).await.0, 200);
+    assert_eq!(confirm(manager, 3, &changed).await.0, 409);
+    assert_eq!(events().await.len(), 2);
+}
+
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL with the migrations applied"]
+async fn an_assistant_edit_is_not_saved_when_its_audit_event_fails() {
+    let api = Api::start().await;
+    let manager = api.account("manager").await;
+    let id = Uuid::new_v4();
+    let first = account_manager();
+    assert_eq!(api.save(manager, id, 0, &first).await.0, 200);
+    sqlx::raw_sql(&format!(
+        "ALTER TABLE doxa.audit_events ADD CONSTRAINT synthetic_failure
+        CHECK (resource_id <> '{id}') NOT VALID"
+    ))
+    .execute(&api.0.db)
+    .await
+    .unwrap();
+    let mut changed = first.clone();
+    changed["department"] = json!("Finance");
+    let body = json!({"version": 1, "content": changed, "assisted": true});
+    let (status, _) = api
+        .call(manager, "PUT", &format!("/{id}"), Some(body))
+        .await;
+    sqlx::query("ALTER TABLE doxa.audit_events DROP CONSTRAINT synthetic_failure")
+        .execute(&api.0.db)
+        .await
+        .unwrap();
+    assert_eq!(status, 503);
+    let (_, record) = api.read(manager, id).await;
+    assert_eq!(
+        (&record["version"], &record["content"]),
+        (&json!(1), &first)
+    );
+}

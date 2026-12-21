@@ -1,6 +1,7 @@
 "use server";
 
 import type { components } from "@doxa/api-client";
+import { z } from "zod";
 import { connection } from "../../session";
 import type { StaffingRequest } from "./schema";
 
@@ -46,7 +47,8 @@ async function request(
   return { error: "Doxa is unavailable. Try again shortly." };
 }
 
-export async function loadRequest(id: string) {
+export async function loadRequest(id: string): Promise<Result> {
+  if (!z.uuid().safeParse(id).success) return { error: problems[404] };
   return request(({ api, headers }) =>
     api.GET(path, { headers, params: { path: { id } } }),
   );
@@ -56,12 +58,14 @@ export async function saveDraft(
   id: string,
   version: number,
   content: StaffingRequest,
+  /** The assistant proposed the content and the manager confirmed it. */
+  assisted = false,
 ) {
   return request(({ api, headers }) =>
     api.PUT(path, {
       headers,
       params: { path: { id } },
-      body: { version, content },
+      body: { version, content, assisted },
     }),
   );
 }

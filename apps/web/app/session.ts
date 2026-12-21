@@ -1,10 +1,18 @@
 import { cookies } from "next/headers";
 import createClient from "openapi-fetch";
-import type { paths } from "@doxa/api-client";
+import type { components, paths } from "@doxa/api-client";
 
 export const cookieName = "doxa-session";
 export const demoEnabled = () =>
   process.env.DEMO_MODE === "true" && Boolean(process.env.DEMO_PASSWORD);
+/** The account that may use the assistant, or undefined. Skills check roles again. */
+export function assistantOwner(user: components["schemas"]["Identity"]) {
+  return demoEnabled() &&
+    process.env.DOXA_ASSISTANT_TOKEN &&
+    (user.role === "manager" || user.role === "hr")
+    ? user.id
+    : undefined;
+}
 export async function connection() {
   const token = (await cookies()).get(cookieName)?.value;
   if (!token) return null;

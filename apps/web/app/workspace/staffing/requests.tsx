@@ -14,7 +14,7 @@ import {
   CircleDashed,
   Send,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   FormProvider,
   useForm,
@@ -26,6 +26,8 @@ import { roles } from "../../roles";
 import { emptyLocation, requestSchema, type StaffingRequest } from "./schema";
 import { steps, checklist } from "./steps";
 import { Review } from "./review";
+import { useChat } from "../assistant/provider";
+import { useLinkedRequest } from "../use-linked-request";
 import { attempt, RecordList, RecordView } from "./records";
 import {
   loadRequest,
@@ -120,6 +122,37 @@ export default function Requests({
     return () => window.removeEventListener("beforeunload", warn);
   }, [persisted, unsaved]);
 
+  const {
+    open: assistantOpen,
+    setOpen: setAssistantOpen,
+    setEditing: setEditingDraft,
+    onSaved,
+  } = useChat();
+  const editingDraft = unsaved && saved?.version ? saved.id : null;
+  useEffect(() => {
+    setEditingDraft(editingDraft);
+    return () => setEditingDraft(null);
+  }, [editingDraft, setEditingDraft]);
+  const applySaved = useEffectEvent((record: StaffingRecord) => {
+    remember(record);
+    if (record.id !== saved?.id) return;
+    // Edits made in the meantime stay, and the manager decides what to keep.
+    if (unsaved) return setNotice({ conflict: true, content });
+    form.reset(record.content);
+    setSaved({
+      id: record.id,
+      version: record.version,
+      content: serialize(record.content),
+    });
+    setNotice(null);
+  });
+  useEffect(() => onSaved((record) => applySaved(record)), [onSaved]);
+  useLinkedRequest((id) => {
+    if (busy) return;
+    if (unfinished && id === saved?.id) return setOpen(true);
+    void load(id, true);
+  });
+
   function start(content: StaffingRequest, saved: Saved | null) {
     form.reset(content);
     setSaved(saved);
@@ -138,12 +171,14 @@ export default function Requests({
       ...records.filter(({ id }) => id !== record.id),
     ]);
   }
-  async function load(id: string) {
+  async function load(id: string, keepUnsaved = false) {
     setBusy("load");
     const { record, error } = await attempt(loadRequest(id));
     setBusy(null);
     if (!record) return setNotice({ error, content });
     remember(record);
+    // The list explains why another draft cannot open yet.
+    if (keepUnsaved && unfinished && record.status === "draft") return;
     if (record.status === "draft")
       start(record.content, {
         id,
@@ -273,6 +308,7 @@ export default function Requests({
     );
 
   const current = steps[step];
+  const guideOpen = chat && !assistantOpen;
   const grid = current?.id === "grid";
   const gaps = checklist(request).map((check) => check.messages);
   function go(index: number, edit = false) {
@@ -337,11 +373,19 @@ export default function Requests({
               </h2>
               <button
                 className="secondary"
-                aria-expanded={chat}
-                onClick={() => setChat(!chat)}
+                aria-expanded={guideOpen}
+                onClick={() => {
+                  setChat(!guideOpen);
+                  // Only one of the two panels fits beside the form.
+                  setAssistantOpen(false);
+                }}
               >
                 <MessagesSquare size={16} color="var(--accent)" />
-                {chat ? "Hide chat" : grid ? "Build with Doxa" : "Ask Doxa"}
+                {guideOpen
+                  ? "Hide chat"
+                  : grid
+                    ? "Build with Doxa"
+                    : "Ask Doxa"}
               </button>
             </div>
             {notice && (!notice.issues || notice.content === content) && (
@@ -361,8 +405,8 @@ export default function Requests({
                 ) : notice.conflict ? (
                   <>
                     <p>
-                      This request changed in another tab. Your entries here
-                      have not been saved.
+                      This request changed in another tab or through the
+                      assistant. Your entries here have not been saved.
                     </p>
                     <div className="mt-2 flex flex-wrap gap-3">
                       <button
@@ -474,7 +518,7 @@ export default function Requests({
           <Assistant
             connected={connected}
             r={request}
-            visible={chat}
+            visible={guideOpen}
             step={step}
             go={go}
             close={() => setChat(false)}
