@@ -715,3 +715,143 @@ async fn preparation_checks_both_submissions_and_preserves_the_approved_source()
     assert_eq!(api.read(manager, id).await.1["content"], approved);
     assert_eq!(api.call(manager, "PUT", &path, Some(g)).await.0, 409);
 }
+
+impl Api {
+    async fn inbox(&self, user: Uuid) -> (u16, Value) {
+        let request = Request::get("/v1/inbox")
+            .header(AUTHORIZATION, format!("Bearer {user}"))
+            .body(Body::empty())
+            .unwrap();
+        let response = app(self.0.clone()).oneshot(request).await.unwrap();
+        let status = response.status().as_u16();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+
+    async fn tasks(&self, user: Uuid, id: Uuid) -> Vec<Value> {
+        let (status, data) = self.inbox(user).await;
+        assert_eq!(status, 200);
+        data["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["request_id"] == json!(id))
+            .cloned()
+            .collect()
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL with the migrations applied"]
+async fn inbox_only_shows_authorized_pending_reviews() {
+    let api = Api::start().await;
+    let manager = api.account("manager").await;
+    let hr = api.account("hr").await;
+    let id = Uuid::new_v4();
+    assert_eq!(api.inbox(api.account("candidate").await).await.0, 403);
+    api.save(manager, id, 0, &account_manager()).await;
+    assert!(api.tasks(hr, id).await.is_empty());
+    api.submit(manager, id, 1).await;
+    let items = api.tasks(hr, id).await;
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["action"], "review");
+    assert_eq!(items[0]["job_title"], "Account Manager");
+    assert!(api.tasks(manager, id).await.is_empty());
+    assert!(
+        api.tasks(api.account("assessor").await, id)
+            .await
+            .is_empty()
+    );
+    api.review(hr, id, 1, "deny", "No budget").await;
+    assert!(api.tasks(hr, id).await.is_empty());
+    assert!(
+        api.tasks(api.account("recruiter").await, id)
+            .await
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL with the migrations applied"]
+async fn inbox_follows_the_review_turn_without_restarting_the_clock_on_private_edits() {
+    let api = Api::start().await;
+    let manager = api.account("manager").await;
+    let other = api.account("manager").await;
+    let hr = api.account("hr").await;
+    let recruiter = api.account("recruiter").await;
+    let id = Uuid::new_v4();
+    api.save(manager, id, 0, &account_manager()).await;
+    api.submit(manager, id, 1).await;
+    let question =
+        json!({"revision":1,"action":"clarify","field":"essential","message":"Which skills?"});
+    assert_eq!(
+        api.call(hr, "POST", &format!("/{id}/review"), Some(question))
+            .await
+            .0,
+        200
+    );
+    assert!(api.tasks(hr, id).await.is_empty());
+    assert!(api.tasks(other, id).await.is_empty());
+    assert!(api.tasks(recruiter, id).await.is_empty());
+    let pending = api.tasks(manager, id).await;
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0]["action"], "clarify");
+    let mut data = account_manager();
+    data["jobTitle"] = json!("Changed privately");
+    let version = api.read(manager, id).await.1["version"].as_i64().unwrap() as i32;
+    let save = json!({"version":version,"content":data,"reply":"Updated"});
+    assert_eq!(
+        api.call(manager, "PUT", &format!("/{id}"), Some(save))
+            .await
+            .0,
+        200
+    );
+    assert_eq!(api.tasks(manager, id).await, pending);
+    assert_eq!(api.submit(manager, id, version + 1).await.0, 200);
+    assert!(api.tasks(manager, id).await.is_empty());
+    let revised = api.tasks(hr, id).await;
+    assert_eq!(revised.len(), 1);
+    assert_eq!(revised[0]["revision"], 2);
+    assert_eq!(revised[0]["job_title"], "Changed privately");
+}
+
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL with the migrations applied"]
+async fn inbox_has_one_recruiter_action_per_approved_handoff() {
+    let api = Api::start().await;
+    let manager = api.account("manager").await;
+    let hr = api.account("hr").await;
+    let recruiter = api.account("recruiter").await;
+    let id = Uuid::new_v4();
+    api.save(manager, id, 0, &account_manager()).await;
+    api.submit(manager, id, 1).await;
+    assert!(api.tasks(recruiter, id).await.is_empty());
+    assert_eq!(api.review(hr, id, 1, "approve", "Budget").await, 200);
+    assert_eq!(api.review(hr, id, 1, "approve", "Budget").await, 409);
+    assert!(api.tasks(hr, id).await.is_empty());
+    let handoff = api.tasks(recruiter, id).await;
+    assert_eq!(handoff.len(), 1);
+    assert_eq!(handoff[0]["action"], "posting");
+    assert_eq!(handoff[0]["revision"], 1);
+    assert_eq!(api.tasks(recruiter, id).await, handoff);
+}
+
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL with the migrations applied"]
+async fn inbox_delay_marks_the_original_item_once() {
+    let mut api = Api::start().await;
+    let manager = api.account("manager").await;
+    let hr = api.account("hr").await;
+    let id = Uuid::new_v4();
+    api.save(manager, id, 0, &account_manager()).await;
+    api.submit(manager, id, 1).await;
+    assert_eq!(api.tasks(hr, id).await[0]["reminder"], false);
+    api.0.inbox_delay_minutes = 0;
+    let delayed = api.tasks(hr, id).await;
+    assert_eq!(delayed.len(), 1);
+    assert_eq!(delayed[0]["reminder"], true);
+    assert_eq!(api.tasks(hr, id).await, delayed);
+}

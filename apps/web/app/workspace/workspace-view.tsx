@@ -2,6 +2,10 @@
 
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Mail } from "lucide-react";
+import InboxList from "./inbox/list";
+import { useInbox } from "./inbox/use-inbox";
 import { Wordmark, EmptyState } from "@doxa/ui";
 import type { components } from "@doxa/api-client";
 import { roles } from "../roles";
@@ -17,6 +21,7 @@ import { useRequestView } from "./use-request-view";
 
 export default function WorkspaceView({
   user,
+  viewer,
   logout,
   connected = false,
   home = "/workspace",
@@ -26,6 +31,7 @@ export default function WorkspaceView({
   commands,
 }: {
   user: Omit<components["schemas"]["Identity"], "id">;
+  viewer?: string;
   logout?: React.ReactNode;
   connected?: boolean;
   home?: string;
@@ -40,14 +46,37 @@ export default function WorkspaceView({
   const [record, setRecord] = useState<StaffingRecord | null>(null);
   const candidate = user.role === "candidate";
   const pathname = usePathname();
+  const inboxOpen =
+    useSearchParams().get("view") === "inbox" &&
+    !!viewer &&
+    !candidate &&
+    !children;
+  const inbox = useInbox(candidate ? undefined : viewer, inboxOpen);
   const nav = (
     <nav aria-label="Workspace">
+      {viewer && !candidate && (
+        <a
+          href="/workspace?view=inbox"
+          title="Inbox"
+          aria-label="Inbox"
+          aria-current={inboxOpen ? "page" : undefined}
+        >
+          <Mail size={18} />
+          <span>Inbox</span>
+          {!!inbox.items?.length && (
+            <span className="ml-auto text-xs tabular-nums">
+              {inbox.items.length}
+            </span>
+          )}
+        </a>
+      )}
       <a
         href={home}
         onClick={(event) => {
           if (
             children ||
             user.role !== "manager" ||
+            inboxOpen ||
             event.metaKey ||
             event.ctrlKey ||
             event.shiftKey ||
@@ -60,7 +89,7 @@ export default function WorkspaceView({
           setRequestOpen(false);
           window.scrollTo(0, 0);
         }}
-        aria-current={children ? undefined : "page"}
+        aria-current={children || inboxOpen ? undefined : "page"}
         title={title}
       >
         <Icon size={18} />
@@ -96,7 +125,9 @@ export default function WorkspaceView({
             {logout}
           </div>
         </div>
-        {children ? (
+        {inboxOpen ? (
+          <InboxList {...inbox} role={label} />
+        ) : children ? (
           children
         ) : user.role === "manager" ? (
           <Requests

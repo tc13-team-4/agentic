@@ -1,4 +1,5 @@
 "use client";
+import { invalidateInbox } from "../inbox/use-inbox";
 import { useState, useRef } from "react";
 import { useForm, FormProvider, useWatch } from "react-hook-form";
 import { ArrowLeft, Eye, Save } from "lucide-react";
@@ -58,6 +59,7 @@ export default function Preparation({
       );
       if (result.data) {
         setData(result.data);
+        if (submit) invalidateInbox();
         setSaved(!submit);
         if (!submit) form.reset(form.getValues());
       } else setError(result.error ?? "Could not save your work.");

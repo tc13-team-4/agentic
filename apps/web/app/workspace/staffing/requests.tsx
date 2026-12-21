@@ -1,4 +1,5 @@
 "use client";
+import { invalidateInbox } from "../inbox/use-inbox";
 import "./staffing.css";
 
 import { ProposalProvider } from "./suggestions";
@@ -270,6 +271,7 @@ export default function Requests({
         remember(result.record);
         start(blank, null);
         setRecord(result.record);
+        invalidateInbox();
         select(id, true);
       }
     }
