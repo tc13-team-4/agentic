@@ -307,6 +307,8 @@ export interface components {
             reference: string;
             title: string;
         };
+        /** @enum {string} */
+        Channel: "Internal" | "Job boards" | "Professional networks" | "Specialized recruitment firm";
         Criterion: {
             anchors: string[];
             criterion: string;
