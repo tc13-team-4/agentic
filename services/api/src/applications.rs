@@ -1,6 +1,7 @@
 //! Applications of an active campaign and their private documents. Only HR and
 //! the campaign's recruiter can read them. A document is served by this API
 //! alone, after checking access again on each request.
+pub mod browse;
 pub mod import;
 
 use crate::{
@@ -64,7 +65,7 @@ pub(crate) enum ApplicationStatus {
     Received,
 }
 
-#[derive(Serialize, sqlx::FromRow, ToSchema)]
+#[derive(Clone, Serialize, sqlx::FromRow, ToSchema)]
 pub(crate) struct Application {
     id: Uuid,
     /// The archive reference of an imported application.
@@ -100,7 +101,7 @@ pub(crate) enum Extraction {
     Missing,
 }
 
-#[derive(Serialize, sqlx::FromRow, ToSchema)]
+#[derive(Clone, Serialize, sqlx::FromRow, ToSchema)]
 pub(crate) struct Document {
     id: Uuid,
     #[serde(skip)]
@@ -309,6 +310,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route(
             "/v1/campaigns/{id}/applications",
             get(campaign_applications),
+        )
+        .route(
+            "/v1/campaigns/{id}/applications/page",
+            get(browse::browse_applications),
         )
         .route(
             "/v1/applications/{application}/documents/{document}",

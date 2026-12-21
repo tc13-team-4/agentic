@@ -14,6 +14,9 @@ use std::path::PathBuf;
 use tower::ServiceExt;
 use uuid::Uuid;
 
+#[path = "applications/browse_tests.rs"]
+mod browse;
+
 /// An active campaign with its own recruiter and HR director.
 struct Active {
     launch: Launch,
