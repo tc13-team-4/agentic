@@ -40,6 +40,16 @@ const next = {
   denied: "Closed",
   draft: "Continue editing",
 };
+function queueStep(r: StaffingRecord | StaffingSummary) {
+  if (r.status !== "approved") return next[r.status];
+  if (!r.posting_submitted_at)
+    return r.posting_updated_at
+      ? "Recruiter · Posting in progress"
+      : next.approved;
+  return r.rubric_submitted_at
+    ? "Ready for HR review"
+    : "Manager · Finalize rubric";
+}
 export function RecordList({
   records,
   manager,
@@ -102,7 +112,7 @@ export function RecordList({
               <strong className="font-medium" data-state={r.status}>
                 {status(r)}
               </strong>
-              <small>{manager ? nextStep(r) : next[r.status]}</small>
+              <small>{manager ? nextStep(r) : queueStep(r)}</small>
             </span>
             <ChevronRight size={16} />
           </button>
@@ -121,6 +131,7 @@ export function RecordView({
   record: StaffingRecord;
   manager?: boolean;
   close: () => void;
+
   update?: (r: StaffingRecord) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -194,8 +205,13 @@ export function RecordView({
       >
         <strong data-state={record.status}>{status(record)}</strong>
         <span className="mr-auto">
-          {manager ? nextStep(record) : next[record.status]}
+          {manager ? nextStep(record) : queueStep(record)}
         </span>
+        {!manager && record.status === "approved" && (
+          <a className="secondary" href={"/workspace?preparation=" + record.id}>
+            {update ? "View preparation" : "Open posting"}
+          </a>
+        )}
         {active && (
           <div className="flex gap-2 max-sm:w-full max-sm:[&>button]:flex-1">
             <button

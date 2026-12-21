@@ -1,3 +1,5 @@
+mod preparation;
+pub(crate) use preparation::*;
 mod review;
 use crate::{
     AppState, Identity, Role,
@@ -628,6 +630,10 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route("/v1/staffing-requests/{id}/submit", post(submit_staffing))
         .route("/v1/staffing-requests/{id}/review", post(review_staffing))
+        .route(
+            "/v1/staffing-requests/{id}/preparation",
+            get(read_preparation).put(save_preparation),
+        )
         .layer(DefaultBodyLimit::max(256 * 1024))
 }
 

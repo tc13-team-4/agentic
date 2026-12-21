@@ -1,3 +1,6 @@
+import { z } from "zod";
+import Preparation from "./preparation/editor";
+import { preparationRequest } from "./preparation/store";
 import { Wordmark } from "@doxa/ui";
 import { LogOut } from "lucide-react";
 import { redirect } from "next/navigation";
@@ -16,9 +19,10 @@ export default async function Workspace({
   searchParams: Promise<{
     view?: string | string[];
     request?: string | string[];
+    preparation?: string | string[];
   }>;
 }) {
-  const { view, request } = await searchParams;
+  const { view, request, preparation } = await searchParams;
   const user = await identity();
   if (!user) redirect("/?error=expired");
   const logout = (
@@ -62,9 +66,40 @@ export default async function Workspace({
         </div>
       </main>
     );
+  if (preparation !== undefined) {
+    const result =
+      typeof preparation === "string"
+        ? await preparationRequest(preparation)
+        : null;
+    return (
+      <WorkspaceView
+        user={{ role, department, display_name }}
+        logout={logout}
+        commands={role === "candidate" ? undefined : loadCommands}
+      >
+        {result?.data &&
+        (role === "manager" || role === "hr" || role === "recruiter") ? (
+          <Preparation
+            key={String(preparation)}
+            initial={result.data}
+            id={String(preparation)}
+            role={role}
+          />
+        ) : (
+          <div className="work">
+            <h1>Preparation unavailable</h1>
+            <p role="alert">{result?.error ?? "This record is unavailable."}</p>
+            <a href="/workspace" className="quiet">
+              Back to workspace
+            </a>
+          </div>
+        )}
+      </WorkspaceView>
+    );
+  }
   const selected =
     (role === "hr" || role === "recruiter") && request !== undefined && !view
-      ? typeof request === "string" && /^[0-9a-f-]{36}$/i.test(request)
+      ? typeof request === "string" && z.uuid().safeParse(request).success
         ? await loadRequest(request)
         : { error: "This request is not available to your account." }
       : undefined;

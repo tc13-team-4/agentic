@@ -117,6 +117,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/staffing-requests/{id}/preparation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["read_preparation"];
+        put: operations["save_preparation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/staffing-requests/{id}/review": {
         parameters: {
             query?: never;
@@ -220,6 +236,8 @@ export interface components {
         };
         /** @enum {string} */
         AuditProfile: "versioned" | "not_created" | "not_applicable" | "not_recorded";
+        /** @enum {string} */
+        Channel: "Internal" | "Job boards" | "Professional networks" | "Specialized recruitment firm";
         Criterion: {
             anchors: string[];
             criterion: string;
@@ -243,6 +261,32 @@ export interface components {
         };
         /** @enum {string} */
         Method: "Interview" | "Role-play" | "Case study" | "Work sample" | "Technical test";
+        Posting: {
+            channels: components["schemas"]["Source"][];
+            description: string;
+            documents: string[];
+            essential: string[];
+            instructions: string;
+            notes: string;
+            preferred: string[];
+            responsibilities: string[];
+            terms: string;
+            title: string;
+        };
+        Preparation: {
+            approved: components["schemas"]["StaffingContent"];
+            manager: string;
+            posting?: null | components["schemas"]["Posting"];
+            posting_submitted: boolean;
+            /** Format: int32 */
+            posting_version: number;
+            /** Format: int32 */
+            revision: number;
+            rubric?: components["schemas"]["Criterion"][] | null;
+            rubric_submitted: boolean;
+            /** Format: int32 */
+            rubric_version: number;
+        };
         /** @description Only activity dates cross the preparation boundary. Working content stays private. */
         PreparationActivity: {
             /** Format: date-time */
@@ -253,6 +297,13 @@ export interface components {
             rubric_submitted_at?: string | null;
             /** Format: date-time */
             rubric_updated_at?: string | null;
+        };
+        PreparationInput: {
+            posting?: null | components["schemas"]["Posting"];
+            rubric?: components["schemas"]["Criterion"][] | null;
+            submit: boolean;
+            /** Format: int32 */
+            version: number;
         };
         /** @enum {string} */
         ReviewAction: "approve" | "deny" | "clarify";
@@ -293,6 +344,10 @@ export interface components {
              * @description The version last loaded or saved. Use 0 to create the draft.
              */
             version: number;
+        };
+        Source: {
+            channel: components["schemas"]["Channel"];
+            reason: string;
         };
         /** @description Counts and dates stay as entered so an incomplete draft can be saved and reopened. */
         StaffingContent: {
@@ -730,6 +785,126 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_preparation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preparation"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    save_preparation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreparationInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preparation"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidStaffing"];
+                };
             };
             503: {
                 headers: {

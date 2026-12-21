@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Wordmark, EmptyState } from "@doxa/ui";
 import type { components } from "@doxa/api-client";
@@ -38,12 +39,14 @@ export default function WorkspaceView({
   const [requestOpen, setRequestOpen] = useRequestView(home);
   const [record, setRecord] = useState<StaffingRecord | null>(null);
   const candidate = user.role === "candidate";
+  const pathname = usePathname();
   const nav = (
     <nav aria-label="Workspace">
       <a
         href={home}
         onClick={(event) => {
           if (
+            children ||
             user.role !== "manager" ||
             event.metaKey ||
             event.ctrlKey ||
@@ -63,7 +66,9 @@ export default function WorkspaceView({
         <Icon size={18} />
         <span>{title}</span>
       </a>
-      {user.role === "hr" && <AuditLink current={!!children} />}
+      {user.role === "hr" && (
+        <AuditLink current={pathname === "/workspace/audit"} />
+      )}
     </nav>
   );
   return (

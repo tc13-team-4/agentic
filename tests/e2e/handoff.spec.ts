@@ -155,7 +155,10 @@ for (const first of ["posting", "rubric"])
       await fillPosting(recruiter);
       await openTask(page, id);
       await expect(
-        page.getByText("Explains a contract in French").first(),
+        page
+          .getByText("Explains a contract in French")
+          .filter({ visible: true })
+          .first(),
       ).toBeVisible();
       await fillRubric(page);
       await click(page, "Save draft");
