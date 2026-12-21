@@ -7,6 +7,7 @@ import Link from "next/link";
 import { auditApi, read } from "../../audit/api";
 import { Frame } from "../../audit/frame";
 import { CampaignFailure } from "../failure";
+import { InquiryCell } from "../inquiry";
 import {
   ApplicationPanel,
   UnavailableApplication,
@@ -81,6 +82,12 @@ export default async function CampaignApplicationsPage({
     );
 
   const { campaign, selected, total, page } = data;
+  const asked = selected
+    ? await read(
+        api.GET("/v1/campaigns/{id}/inquiries", { params: { path: { id } } }),
+      )
+    : null;
+  const inquiries = asked && "data" in asked ? asked.data : null;
   const pages = Math.max(1, Math.ceil(total / data.size));
   const filtered =
     state.q !== undefined ||
@@ -287,7 +294,21 @@ export default async function CampaignApplicationsPage({
                   next={step(selected.next, selected.position + 1)}
                   close={close}
                   select={(doc) => to({ doc })}
-                />
+                >
+                  {inquiries && (
+                    <InquiryCell
+                      application={selected.application.id}
+                      label={
+                        selected.application.source_id ?? "this application"
+                      }
+                      canAsk={inquiries.can_ask}
+                      inquiries={inquiries.inquiries.filter(
+                        (inquiry) =>
+                          inquiry.application_id === selected.application.id,
+                      )}
+                    />
+                  )}
+                </ApplicationPanel>
               ) : (
                 <UnavailableApplication close={close} />
               ))}

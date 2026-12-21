@@ -88,6 +88,7 @@ const recordActions = {
   rubric: { verb: "Finalize rubric", target: "preparation" },
   launch: { verb: "Review launch", target: "preparation" },
   activate: { verb: "Activate campaign", target: "preparation" },
+  inquiry: { verb: "Give your opinion", target: "inquiry" },
 } as const;
 
 /**
@@ -111,13 +112,15 @@ export async function recordsFor(user: Identity): Promise<Command[] | null> {
   ]);
   if (!inbox.data || (drafts && !drafts.data)) return null;
   const pending = inbox.data.items.map(
-    ({ action, request_id, job_title, department, revision }) => {
+    ({ action, request_id, job_title, department, revision, inquiry }) => {
       const { verb, target } = recordActions[action];
       return {
-        id: `${action}-${request_id}`,
+        id: `${action}-${inquiry ?? request_id}`,
         title: `${action === "review" && revision > 1 ? "Review resubmission" : verb}: ${job_title}`,
         hint: department,
-        href: `/workspace?${target}=${request_id}`,
+        href: inquiry
+          ? `/workspace/campaigns/inquiries/${inquiry}`
+          : `/workspace?${target}=${request_id}`,
       };
     },
   );

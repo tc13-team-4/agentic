@@ -165,8 +165,9 @@ test("a recruiter searches, filters and steps through one campaign", async ({
   await expect(missing.getByText("Incomplete")).toBeVisible();
 
   // A denied link gets no content, an unknown application opens nothing.
+  // A manager with no open question about it learns nothing, not even that it exists.
   const denied = await manager.request.get(src!);
-  expect(denied.status()).toBe(403);
+  expect(denied.status()).toBe(404);
   expect((await denied.body()).length).toBe(0);
   await recruiter.goto(page + "?open=" + crypto.randomUUID());
   await expect(
