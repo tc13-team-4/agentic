@@ -1,6 +1,15 @@
 import type { components } from "@doxa/api-client";
 
 type Document = components["schemas"]["Document"];
+type Status = components["schemas"]["Application"]["status"];
+
+export const statusLabels: Record<Status, string> = {
+  received: "Received",
+  deferred: "Deferred",
+  shortlisted: "Shortlisted",
+  rejected: "Rejected",
+  forwarded: "Forwarded to evaluation",
+};
 
 export const problems: Record<Document["extraction"], string> = {
   readable: "",

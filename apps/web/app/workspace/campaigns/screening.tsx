@@ -2,7 +2,7 @@
 import "../staffing/staffing.css";
 import type { components } from "@doxa/api-client";
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import {
   confirmForwarding,
   decideScreening,
@@ -10,18 +10,13 @@ import {
   type Forwarding,
   type Outcome,
 } from "./screening-actions";
+import { statusLabels } from "./[id]/labels";
 
 type Application = components["schemas"]["Application"];
-type Status = Application["status"];
 type Skip = components["schemas"]["SkipReason"];
 
-export const statusLabels: Record<Status, string> = {
-  received: "Received",
-  deferred: "Deferred",
-  shortlisted: "Shortlisted",
-  rejected: "Rejected",
-  forwarded: "Forwarded to evaluation",
-};
+// Kept in a plain module so server components can read it too.
+export { statusLabels };
 
 const skipLabels: Record<Skip, string> = {
   not_shortlisted: "Not shortlisted",
@@ -44,6 +39,8 @@ type Selection = {
   selected: string[];
   toggle: (id: string) => void;
   clear: () => void;
+  /** Opens the decision dialog of each application shown with a Decide button. */
+  openers: Map<string, (outcome?: Outcome) => void>;
 };
 const Context = createContext<Selection | null>(null);
 
@@ -58,6 +55,7 @@ export function Screening({
   children: React.ReactNode;
 }) {
   const [selected, setSelected] = useState<string[]>([]);
+  const [openers] = useState(() => new Map<string, (o?: Outcome) => void>());
   const toggle = (id: string) =>
     setSelected((list) =>
       list.includes(id) ? list.filter((i) => i !== id) : [...list, id],
@@ -70,6 +68,7 @@ export function Screening({
         selected,
         toggle,
         clear: () => setSelected([]),
+        openers,
       }}
     >
       {children}
@@ -107,9 +106,22 @@ export function SelectCell({ application }: { application: Application }) {
   );
 }
 
+/**
+ * Opens the decision dialog of an application, with an outcome chosen, as its
+ * Decide button does. Returns false when there is no Decide button for it.
+ */
+export function useDecision() {
+  const { openers } = useSelection();
+  return (application: string, outcome?: Outcome) => {
+    const open = openers.get(application);
+    open?.(outcome);
+    return !!open;
+  };
+}
+
 /** The status, the version it was screened under, and the recruiter's decision. */
 export function ScreeningStatus({ application }: { application: Application }) {
-  const { enabled } = useSelection();
+  const { enabled, openers } = useSelection();
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [outcome, setOutcome] = useState<Outcome>("shortlisted");
@@ -118,12 +130,23 @@ export function ScreeningStatus({ application }: { application: Application }) {
   const [error, setError] = useState("");
   const name = application.source_id ?? "this application";
   const needsReason = outcome !== "deferred";
-  const open = () => {
-    setOutcome("shortlisted");
+  const decidable = enabled && application.status !== "forwarded";
+  const open = (chosen?: Outcome) => {
+    if (dialog.current?.open) return;
+    setOutcome(
+      chosen && chosen !== application.status ? chosen : "shortlisted",
+    );
     setReason("");
     setError("");
     dialog.current?.showModal();
   };
+  useEffect(() => {
+    if (!decidable) return;
+    openers.set(application.id, open);
+    return () => {
+      if (openers.get(application.id) === open) openers.delete(application.id);
+    };
+  });
   async function confirm() {
     if (busy) return;
     setBusy(true);
@@ -149,11 +172,11 @@ export function ScreeningStatus({ application }: { application: Application }) {
           Screened under V{application.screened_under}
         </span>
       )}
-      {enabled && application.status !== "forwarded" && (
+      {decidable && (
         <button
           className="secondary mt-2 block"
           aria-label={`Decide on ${name}`}
-          onClick={open}
+          onClick={() => open()}
         >
           Decide
         </button>
