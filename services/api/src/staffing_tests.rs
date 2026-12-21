@@ -621,6 +621,9 @@ async fn preparation_drafts_are_private_and_versioned() {
         api.call(recruiter, "PUT", &path, Some(draft.clone()))
     );
     assert!(matches!((a.0, b.0), (200, 409) | (409, 200)), "{a:?} {b:?}");
+    assert!(api.tasks(other, id).await.is_empty());
+    assert_eq!(api.tasks(recruiter, id).await.len(), 1);
+    assert_eq!(api.tasks(manager, id).await[0]["action"], "rubric");
     for user in [manager, hr, other] {
         let (_, view) = api.call(user, "GET", &path, None).await;
         assert!(view["posting"].is_null());
@@ -710,6 +713,8 @@ async fn preparation_checks_both_submissions_and_preserves_the_approved_source()
     let (_, view) = api.call(hr, "GET", &path, None).await;
     assert_eq!(view["posting"], posting());
     assert_eq!(view["rubric"], g["rubric"]);
+    assert!(api.tasks(manager, id).await.is_empty());
+    assert!(api.tasks(recruiter, id).await.is_empty());
     assert_eq!(view["posting_submitted"], true);
     assert_eq!(view["rubric_submitted"], true);
     assert_eq!(api.read(manager, id).await.1["content"], approved);

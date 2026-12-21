@@ -113,3 +113,18 @@ test("inbox recovers when a snapshot fails and falls back to polling when stream
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await stream;
 });
+
+test("a slow inbox read survives the next live check",async({page})=>{
+ await enter(page,"HR director");
+ let reads=0;
+ await page.route("**/workspace/inbox-feed", async route=>{
+   reads++;
+   const snapshot=await route.fetch();
+   // Keep the response in flight across the seven-second stream heartbeat.
+   await new Promise(resolve=>setTimeout(resolve,8100));
+   await route.fulfill({response:snapshot});
+ });
+ await page.goto("/workspace?view=inbox");
+ await expect(page.getByText(/pending · HR director/)).toBeVisible({timeout:13500});
+ expect(reads).toBe(1);
+});

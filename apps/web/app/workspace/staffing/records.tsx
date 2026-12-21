@@ -165,6 +165,7 @@ export function RecordView({
           : (result.error ?? offline),
       );
     dialog.current?.close();
+    setMessage("");
     update?.(result.record);
     invalidateInbox();
     window.scrollTo(0, 0);
