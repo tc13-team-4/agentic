@@ -1,5 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { as, click, signIn, hiringNeed, add, saved } from "./staffing";
+import {
+  as,
+  click,
+  signIn,
+  hiringNeed,
+  add,
+  saved,
+  requirements,
+} from "./staffing";
 import { fillPosting, fillRubric, submitPreparation } from "./preparation";
 
 test.skip(!!process.env.PREVIEW_ONLY, "Needs authenticated accounts");
@@ -186,6 +194,29 @@ for (const first of ["posting", "rubric"])
         channel: "Job boards",
         reason: "Reach experienced account managers.",
       });
+      const { events } = await (
+        await get(hr, "audit/events?record=" + id)
+      ).json();
+      for (const [kind, actor_role] of [
+        ["posting", "recruiter"],
+        ["rubric", "manager"],
+      ]) {
+        const submissions = events.filter(
+          (e: { action: string }) =>
+            e.action === "staffing_request." + kind + "_submitted",
+        );
+        expect(submissions).toHaveLength(1);
+        expect(submissions[0]).toMatchObject({
+          actor_role,
+          revision: 2,
+          resource_id: id,
+          campaign_id: null,
+        });
+      }
+      const tracked = await (await get(page, path)).json();
+      expect(tracked.content).toEqual(approved.content);
+      expect(tracked.posting_submitted_at).toBeTruthy();
+      expect(tracked.rubric_submitted_at).toBeTruthy();
       await page.goto(url);
       await expect(page.getByLabel("Request summary")).toContainText(
         "Total3 vacancies",
@@ -197,3 +228,35 @@ for (const first of ["posting", "rubric"])
       await recruiter.context().close();
     },
   );
+
+test("denial closes the review without creating preparation work", async ({
+  page,
+  browser,
+}) => {
+  await signIn(page, "Department manager");
+  await hiringNeed(page, "Account Manager");
+  await requirements(page);
+  await click(page, "Review");
+  await click(page, "Submit to HR");
+  await expect(page.getByText(/Submitted to HR by/)).toBeVisible();
+  const id = new URL(page.url()).searchParams.get("request")!;
+  const hr = await as(browser, "HR director");
+  await openTask(hr, id);
+  await click(hr, "Deny");
+  const reason = "Expansion funding was deferred.";
+  await hr.getByLabel("Rationale").fill(reason);
+  await click(hr, "Confirm denial");
+  await expect(hr.getByText(reason)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(reason)).toBeVisible();
+  await expect(page.getByText(/Closed/).first()).toBeVisible();
+  const recruiter = await as(browser, "Recruiter");
+  for (const actor of [page, hr, recruiter]) {
+    expect(await tasks(actor, id)).toEqual([]);
+    expect(
+      (await get(actor, "staffing-requests/" + id + "/preparation")).status(),
+    ).toBe(404);
+  }
+  await hr.context().close();
+  await recruiter.context().close();
+});
