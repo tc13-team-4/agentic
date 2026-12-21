@@ -45,6 +45,7 @@ export default async function Workspace({
   if (view !== undefined && !canOpenView(user, view))
     return (
       <main className="entry">
+        <ThemeToggle />
         <div>
           <Wordmark />
           <h1>Page unavailable</h1>

@@ -23,7 +23,8 @@ nav[aria-label="Workspace"] a:not([aria-current]):hover {
   height: 40px;
   padding: 0 10px;
   font-weight: 400;
-  border: 1px solid var(--line);
+  background: var(--surface);
+  border: 1px solid var(--control);
   border-radius: 8px;
 }
 .audit-filters > div:last-child {

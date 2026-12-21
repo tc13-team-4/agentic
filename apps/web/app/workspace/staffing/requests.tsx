@@ -63,6 +63,8 @@ export default function Requests({
   initial,
   open,
   setOpen,
+  record,
+  setRecord,
 }: {
   connected: boolean;
   department: string;
@@ -70,6 +72,9 @@ export default function Requests({
   initial?: StaffingSummary[] | null;
   open: boolean;
   setOpen: (value: boolean) => void;
+  /** The submitted request being read. The form takes priority when open. */
+  record: StaffingRecord | null;
+  setRecord: (value: StaffingRecord | null) => void;
 }) {
   const [chat, setChat] = useState(false);
   const [step, setStep] = useState(0);
@@ -96,7 +101,6 @@ export default function Requests({
   const persisted = initial !== undefined;
   const [records, setRecords] = useState(initial ?? []);
   const [saved, setSaved] = useState<Saved | null>(null);
-  const [record, setRecord] = useState<StaffingRecord | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState<"load" | "save" | "submit" | null>(null);
   const request = useWatch({ control: form.control }) as StaffingRequest;
@@ -148,8 +152,8 @@ export default function Requests({
       });
     // An unsaved request stays in memory while a submitted record is open.
     else if (!unsaved || id === saved?.id) start(blank, null);
-    if (record.status !== "draft") setRecord(record);
-    setOpen(true);
+    if (record.status === "draft") setOpen(true);
+    else setRecord(record);
   }
   async function save(submit: boolean, copy = false) {
     const values = form.getValues();
@@ -176,6 +180,7 @@ export default function Requests({
         remember(result.record);
         start(blank, null);
         setRecord(result.record);
+        setOpen(false);
         window.scrollTo(0, 0);
       }
     }
@@ -193,16 +198,8 @@ export default function Requests({
     if (first >= 0) go(first, true);
   }
 
-  if (open && record)
-    return (
-      <RecordView
-        record={record}
-        close={() => {
-          setRecord(null);
-          setOpen(false);
-        }}
-      />
-    );
+  if (!open && record)
+    return <RecordView record={record} close={() => setRecord(null)} />;
   if (!open)
     return (
       <div className="work">
@@ -428,7 +425,11 @@ export default function Requests({
                 <button
                   type="button"
                   className="quiet"
-                  onClick={() => (step ? go(step - 1) : setOpen(false))}
+                  onClick={() => {
+                    if (step) return go(step - 1);
+                    setRecord(null);
+                    setOpen(false);
+                  }}
                 >
                   <ArrowLeft size={16} />
                   Back

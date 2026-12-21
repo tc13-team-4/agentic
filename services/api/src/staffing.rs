@@ -1,4 +1,7 @@
-use crate::{AppState, Identity, Role};
+use crate::{
+    AppState, Identity, Role,
+    audit::{self, AuditCategory, NewEvent, ProfileAt},
+};
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Path, State, rejection::JsonRejection},
@@ -6,7 +9,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::types::Json as Jsonb;
 use std::collections::HashSet;
@@ -169,6 +172,11 @@ fn body<T>(body: Result<Json<T>, JsonRejection>) -> Result<T, StatusCode> {
     })
 }
 
+/// Algeria stays on UTC+1 all year.
+fn today() -> NaiveDate {
+    (Utc::now() + TimeDelta::hours(1)).date_naive()
+}
+
 fn key(text: &str) -> String {
     text.nfc()
         .collect::<String>()
@@ -226,8 +234,13 @@ impl StaffingContent {
         }
         // Parsing alone would also accept a date without zero padding.
         let date = NaiveDate::parse_from_str(&self.target_date, "%Y-%m-%d");
-        if !date.is_ok_and(|date| date.to_string() == self.target_date) {
-            add("targetDate".into(), "Choose a target date.");
+        match date {
+            Ok(date) if date.to_string() == self.target_date => {
+                if date < today() {
+                    add("targetDate".into(), "Choose today or a later date.");
+                }
+            }
+            _ => add("targetDate".into(), "Choose a target date."),
         }
 
         if self.vacancies.is_empty() {
@@ -499,15 +512,16 @@ pub(crate) async fn submit_staffing(
         if !issues.is_empty() {
             return Err(Rejection::Invalid(issues));
         }
-        sqlx::query(
+        let revision: i32 = sqlx::query_scalar(
             "INSERT INTO doxa.staffing_request_revisions (request_id, revision, content, submitted_by)
             SELECT $1, coalesce(max(revision), 0) + 1, $2, $3
-            FROM doxa.staffing_request_revisions WHERE request_id = $1",
+            FROM doxa.staffing_request_revisions WHERE request_id = $1
+            RETURNING revision",
         )
         .bind(id)
         .bind(Jsonb(&content))
         .bind(user)
-        .execute(&mut *tx)
+        .fetch_one(&mut *tx)
         .await?;
         sqlx::query(
             "UPDATE doxa.staffing_requests SET status = 'submitted', updated_at = now()
@@ -515,6 +529,25 @@ pub(crate) async fn submit_staffing(
         )
         .bind(id)
         .execute(&mut *tx)
+        .await?;
+        // The justification stays in the revision. The log only names the request.
+        let title: String = content.job_title.chars().take(150).collect();
+        audit::append(
+            &mut tx,
+            NewEvent {
+                actor: user,
+                campaign: None,
+                category: AuditCategory::Change,
+                action: "staffing_request.submitted",
+                resource_type: "staffing_request",
+                resource_id: id,
+                label: &format!("{title} request"),
+                revision: Some(revision),
+                profile: ProfileAt::NotCreated,
+                reason: None,
+                source_event: None,
+            },
+        )
         .await?;
     }
     tx.commit().await?;

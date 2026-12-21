@@ -27,13 +27,13 @@
   max-height: min(480px, 76dvh);
   margin: 12vh auto auto;
   overflow: hidden;
-  background: Canvas;
+  background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 12px;
 }
 .command-palette::backdrop {
-  background: rgb(0 0 0 / 0.35);
+  background: var(--backdrop);
 }
 .command-panel {
   display: flex;

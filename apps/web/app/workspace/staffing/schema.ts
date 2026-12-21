@@ -42,6 +42,9 @@ export const methods = [
   "Work sample",
   "Technical test",
 ] as const;
+// The server applies the same rule in Algiers time.
+const today = () =>
+  new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Algiers" });
 export const criterionSchema = z.object({
   skill: z.string().trim().min(1),
   criterion: z.string().trim().min(1),
@@ -63,7 +66,9 @@ export const requestSchema = z.object({
   jobTitle: z.string().trim().min(1, "Enter a job title."),
   department: z.string().trim().min(1, "Enter a department."),
   justification: z.string().trim().min(1, "Explain why you need to hire."),
-  targetDate: z.iso.date("Choose a target date."),
+  targetDate: z.iso
+    .date("Choose a target date.")
+    .refine((date) => date >= today(), "Choose today or a later date."),
 });
 export type StaffingRequest = z.infer<typeof requestSchema>;
 

@@ -32,7 +32,7 @@ async function hiringNeed(page: Page) {
     .fill(
       "Two new contracts in western Algeria require dedicated account coverage.",
     );
-  await page.getByLabel("Target date").fill("2027-04-01");
+  await page.getByLabel("Target date").fill("2099-04-01");
 }
 
 test("each added location needs a unique name and a positive whole count", async ({
@@ -144,7 +144,7 @@ for (const width of [1366, 375])
       "Account Manager",
       "Sales",
       "Two new contracts",
-      "April 1, 2027",
+      "April 1, 2099",
       "Oran",
       "2 vacancies",
       "Tlemcen",

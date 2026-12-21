@@ -39,7 +39,7 @@ pub enum AuditProfile {
 
 /// The job profile in force when an event happens.
 #[derive(Clone, Copy)]
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg_attr(not(test), allow(dead_code))] // Later workflows use the other variants.
 pub enum ProfileAt {
     Version(i32),
     NotCreated,
@@ -48,7 +48,6 @@ pub enum ProfileAt {
 
 /// Leave out secrets, contact details and document text. `label` identifies the
 /// record in the timeline, for example "Account Manager request".
-#[cfg_attr(not(test), allow(dead_code))]
 pub struct NewEvent<'a> {
     pub actor: Uuid,
     /// `None` until the record belongs to a campaign.
@@ -69,7 +68,6 @@ pub struct NewEvent<'a> {
 /// Appends an event and returns its ID. Call it as `append(&mut tx, event).await?`
 /// in the transaction that makes the change, so both commit or neither does. The
 /// actor's name and role are copied from their account. An unknown actor is an error.
-#[cfg_attr(not(test), allow(dead_code))]
 pub async fn append(db: &mut PgConnection, event: NewEvent<'_>) -> sqlx::Result<i64> {
     let (profile, version) = match event.profile {
         ProfileAt::Version(version) => (AuditProfile::Versioned, Some(version)),

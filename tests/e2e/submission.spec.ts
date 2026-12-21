@@ -33,7 +33,7 @@ async function hiringNeed(page: Page, title: string) {
   await page
     .getByLabel("Hiring justification")
     .fill("Two new contracts need dedicated account coverage.");
-  await page.getByLabel("Target date").fill("2027-04-01");
+  await page.getByLabel("Target date").fill("2099-04-01");
   await page.getByLabel("Location 1", { exact: true }).fill("Oran");
   await page.getByLabel("Vacancies 1").fill("2");
   await click(page, "Add location");
@@ -75,7 +75,7 @@ test("a manager reopens a draft after sign-in, corrects it and submits it to HR"
     "Tlemcen",
   );
   await expect(page.getByLabel("Vacancies 2")).toHaveValue("0");
-  await expect(page.getByLabel("Target date")).toHaveValue("2027-04-01");
+  await expect(page.getByLabel("Target date")).toHaveValue("2099-04-01");
 
   // The server refuses the zero count and the missing duties.
   await click(page, "Review");
@@ -120,7 +120,7 @@ test("a manager reopens a draft after sign-in, corrects it and submits it to HR"
       "Oran2 vacancies",
       "Tlemcen1 vacancy",
       "Total3 vacancies",
-      "April 1, 2027",
+      "April 1, 2099",
       "Manage accounts and renewals.",
       "Trainable skillsCRM",
     ])
@@ -134,6 +134,21 @@ test("a manager reopens a draft after sign-in, corrects it and submits it to HR"
   await expect(row(page, title)).toContainText("Submitted by Nassim");
   await row(page, title).click();
   await expect(page.getByText(/Submitted to HR by Nassim/)).toBeVisible();
+
+  // The command palette opens the form even while a submitted request is shown.
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("option", { name: /New staffing request/ }).click();
+  await expect(page.getByLabel("Job title")).toHaveValue("");
+
+  // The submission is in HR's audit log once, without its content.
+  await hr.goto("/workspace/audit?record=" + encodeURIComponent(title));
+  const events = hr
+    .getByRole("list", { name: "Recorded events" })
+    .getByRole("listitem");
+  await expect(events).toHaveCount(1);
+  await expect(events).toContainText("Staffing request submitted");
+  await expect(events).toContainText("Nassim, Department manager");
+  await expect(events).toContainText("revision 1");
   await hr.context().close();
 });
 
@@ -159,7 +174,7 @@ test("a stale tab cannot overwrite a newer draft and can keep its entries", asyn
   await expect(stale.getByLabel("Job title")).toHaveValue(title + " Tlemcen");
   await click(stale, "Save as a new draft");
   await saved(stale);
-  await page.reload();
+  await page.goto("/workspace");
   await expect(row(page, title + " Oran")).toHaveCount(1);
   await expect(row(page, title + " Tlemcen")).toHaveCount(1);
 });

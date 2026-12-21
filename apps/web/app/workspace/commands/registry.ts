@@ -35,6 +35,18 @@ const sources: Source[] = [
     ],
   },
   {
+    roles: ["hr"],
+    // The page checks which campaigns the account may read.
+    find: () => [
+      {
+        id: "audit",
+        title: "Audit timeline",
+        hint: "See who did what, when and why",
+        href: "/workspace/audit",
+      },
+    ],
+  },
+  {
     roles: ["manager"],
     find: (user) =>
       canRequestStaff(user)

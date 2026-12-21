@@ -20,6 +20,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/audit/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/audit/events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["event"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/audit/filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["filters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me": {
         parameters: {
             query?: never;
@@ -90,6 +138,72 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AuditActor: {
+            /** Format: uuid */
+            id: string;
+            name?: string | null;
+        };
+        AuditCampaign: {
+            /** Format: uuid */
+            id: string;
+            reference: string;
+            title: string;
+        };
+        /** @enum {string} */
+        AuditCategory: "decision" | "change" | "version" | "confirmation" | "access" | "revocation";
+        AuditEvent: {
+            action: string;
+            /**
+             * Format: uuid
+             * @description Missing when the source did not record an author.
+             */
+            actor_id?: string | null;
+            /** @description Name and role at the time of the event. */
+            actor_name?: string | null;
+            actor_role?: null | components["schemas"]["Role"];
+            /**
+             * Format: uuid
+             * @description Missing for events recorded before a campaign exists.
+             */
+            campaign_id?: string | null;
+            campaign_reference?: string | null;
+            campaign_title?: string | null;
+            category: components["schemas"]["AuditCategory"];
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            occurred_at: string;
+            profile: components["schemas"]["AuditProfile"];
+            /** Format: int32 */
+            profile_version?: number | null;
+            reason?: string | null;
+            /** Format: uuid */
+            resource_id: string;
+            resource_label?: string | null;
+            resource_type: string;
+            /** Format: int32 */
+            revision?: number | null;
+            /**
+             * Format: int64
+             * @description The earlier event this one follows. Omitted when the reader cannot open it.
+             */
+            source_event_id?: number | null;
+        };
+        AuditFilters: {
+            actions: string[];
+            actors: components["schemas"]["AuditActor"][];
+            campaigns: components["schemas"]["AuditCampaign"][];
+        };
+        AuditPage: {
+            events: components["schemas"]["AuditEvent"][];
+            /**
+             * Format: int64
+             * @description Pass as `before` to read older events.
+             */
+            next?: number | null;
+        };
+        /** @enum {string} */
+        AuditProfile: "versioned" | "not_created" | "not_applicable" | "not_recorded";
         Criterion: {
             anchors: string[];
             criterion: string;
@@ -207,6 +321,150 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    events: {
+        parameters: {
+            query?: {
+                campaign?: string;
+                actor?: string;
+                /** @description Part of the record's name, or its full ID. */
+                record?: string;
+                /** @description Exact action, for example `staffing_request.approved`. */
+                event?: string;
+                /** @description First day included, in Algiers time. */
+                from?: string;
+                /** @description Last day included, in Algiers time. */
+                to?: string;
+                /** @description Only events older than this one. */
+                before?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEvent"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    filters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditFilters"];
+                };
             };
             401: {
                 headers: {

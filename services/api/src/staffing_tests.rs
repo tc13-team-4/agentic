@@ -13,7 +13,7 @@ fn account_manager() -> Value {
         "jobTitle": "Account Manager",
         "department": "Sales",
         "justification": "Two new contracts need dedicated coverage.",
-        "targetDate": "2027-04-01",
+        "targetDate": "2099-04-01",
         "vacancies": [
             {"location": "Oran", "count": "2"},
             {"location": "Tlemcen", "count": "1"}
@@ -85,10 +85,20 @@ fn vacancy_counts_must_be_positive_whole_numbers() {
 
 #[test]
 fn target_date_must_be_a_real_iso_date() {
-    for date in ["", "2027-02-30", "2027-4-1", "next month", "2027-04-01 "] {
+    for date in ["", "2027-02-30", "2027-4-1", "next month", "2099-04-01 "] {
         let found = issues(|r| r["targetDate"] = json!(date));
         assert_eq!(found[0].0, "targetDate", "{date:?}");
     }
+}
+
+#[test]
+fn target_date_cannot_be_in_the_past() {
+    let on = |days| (today() + TimeDelta::days(days)).to_string();
+    assert_eq!(
+        issues(|r| r["targetDate"] = json!(on(-1))),
+        [("targetDate".into(), "Choose today or a later date.".into())]
+    );
+    assert!(issues(|r| r["targetDate"] = json!(on(0))).is_empty());
 }
 
 #[test]
@@ -356,6 +366,17 @@ async fn repeated_and_concurrent_writes_keep_one_request_and_one_revision() {
     .await
     .unwrap();
     assert_eq!(revisions, 1);
+    let events: Vec<(Uuid, String, i32)> = sqlx::query_as(
+        "SELECT actor_id, action, revision FROM doxa.audit_events WHERE resource_id = $1",
+    )
+    .bind(id)
+    .fetch_all(&api.0.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        events,
+        [(manager, "staffing_request.submitted".to_owned(), 1)]
+    );
 }
 
 #[tokio::test]

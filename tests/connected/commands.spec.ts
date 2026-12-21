@@ -90,7 +90,9 @@ test("a manager reaches the request form by keyboard alone and keeps unsaved ent
   await expect(options).toHaveCount(1);
   await page.keyboard.press("Enter");
   await expect(heading(page, "My requests")).toBeFocused();
-  await expect(page.getByText("Unfinished preview")).toBeVisible();
+  await expect(
+    page.getByText("Account Manak has unsaved changes."),
+  ).toBeVisible();
 
   await page.keyboard.press(shortcut);
   await page.keyboard.type("STAFFING");
@@ -108,7 +110,7 @@ test("Escape returns focus, Tab stays inside and an unknown search has an empty 
   await trigger(page).focus();
   await page.keyboard.press("Enter");
   await expect(search(page)).toBeFocused();
-  await expect(palette(page).getByRole("status")).toHaveText("1 action");
+  await expect(palette(page).getByRole("status")).toHaveText("2 actions");
   for (let i = 0; i < 5; i++) {
     await page.keyboard.press("Tab");
     expect(
@@ -140,8 +142,8 @@ test("each role is offered only its own destinations and the browser receives no
     if (/script|document|fetch/.test(response.request().resourceType()))
       bodies.push(response.text().catch(() => ""));
   });
-  for (const [role, title] of [
-    ["hr", "Approval center"],
+  for (const [role, title, ...others] of [
+    ["hr", "Approval center", "Audit timelineSee who did what, when and why"],
     ["recruiter", "Recruitment campaigns"],
     ["coordinator", "Interview schedule"],
     ["assessor", "My assignments"],
@@ -151,6 +153,7 @@ test("each role is offered only its own destinations and the browser receives no
     await page.keyboard.press(shortcut);
     await expect(palette(page).getByRole("option")).toHaveText([
       title + "Go to your workspace",
+      ...others,
     ]);
   }
   const received = (await Promise.all(bodies)).join("\n");
