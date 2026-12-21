@@ -28,7 +28,7 @@ With demo mode disabled, provision an Auth account and link its UUID to a role i
 
 Only use synthetic data. In the isolated seeded demo above, set `QWEN_CHAT_URL` to the full HTTPS chat completions endpoint, `QWEN_MODEL` to the supplied model ID and `QWEN_API_KEY` to its server-side credential. Start with `pnpm dev` and sign in as the manager. Open **Ask Doxa** and change **Local guide** to **Qwen demo**. Sending shares the current staffing form and up to 12 recent messages. The standalone preview always stays local.
 
-The launcher supplies a temporary private token to web and FastAPI and passes the provider credential only to FastAPI. The adapter expects an OpenAI-compatible chat response with JSON in the first message. Tests simulate the gateway. Live ETIC compatibility remains to be verified in [A01](https://github.com/tc13-team-4/agentic/issues/5). An invalid response or timeout returns the conversation to local mode with the reply available for correction.
+The launcher supplies a temporary private token to web and FastAPI and passes the provider credential only to FastAPI. The guide requests plain JSON and validates proposals before showing them for confirmation. On failure it switches back to local guidance and keeps the unsent reply. See the [ETIC capability matrix and opt-in diagnostic](docs/execution/qwen.md) for configuration, limits and verification status.
 
 ## Services
 
