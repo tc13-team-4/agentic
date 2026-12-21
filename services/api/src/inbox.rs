@@ -33,6 +33,7 @@ enum InboxAction {
     Review,
     Clarify,
     Posting,
+    Rubric,
 }
 
 #[utoipa::path(get,path="/v1/inbox",responses((status=200,body=Inbox),(status=401),(status=403),(status=503)))]
@@ -50,7 +51,8 @@ pub(crate) async fn list(
                 v.content->>'department' AS department, v.revision,
                 CASE r.status WHEN 'submitted' THEN 'review'
                               WHEN 'clarification' THEN 'clarify'
-                              ELSE 'posting' END AS action,
+                              WHEN 'approved' THEN CASE WHEN $1='manager' THEN 'rubric' ELSE 'posting' END
+                END AS action,
                 COALESCE(e.occurred_at,v.submitted_at) AS since,
                 now() - COALESCE(e.occurred_at,v.submitted_at) >= $3 * interval '1 minute' AS reminder
          FROM doxa.staffing_requests r
@@ -61,9 +63,13 @@ pub(crate) async fn list(
          LEFT JOIN doxa.staffing_reviews q ON (q.request_id,q.revision)=(r.id,v.revision)
          LEFT JOIN doxa.audit_events e ON e.id=q.event_id
          LEFT JOIN doxa.recruiter_handoffs h ON (h.request_id,h.revision)=(r.id,v.revision)
+         LEFT JOIN doxa.preparations p ON (p.request_id,p.revision)=(h.request_id,h.revision)
+              AND p.kind=CASE WHEN $1='manager' THEN 'rubric' ELSE 'posting' END
          WHERE ($1='hr' AND r.status='submitted')
             OR ($1='manager' AND r.manager_id=$2 AND r.status='clarification')
-            OR ($1='recruiter' AND r.status='approved' AND h.request_id IS NOT NULL)
+            OR (r.status='approved' AND h.request_id IS NOT NULL
+                AND ($1='recruiter' OR ($1='manager' AND r.manager_id=$2))
+                AND p.submitted_at IS NULL AND (p.owner_id IS NULL OR p.owner_id=$2))
          ORDER BY since, r.id"
     )
     .bind(user.role)

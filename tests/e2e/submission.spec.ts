@@ -1,52 +1,19 @@
 import { fillPosting, fillRubric, submitPreparation } from "./preparation";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 test.skip(!!process.env.PREVIEW_ONLY, "Requires sign-in and a database");
 
-const click = (page: Page, name: string) =>
-  page.getByRole("button", { name, exact: true }).click();
-
-async function signIn(page: Page, role: string) {
-  await page.goto("/");
-  await click(page, role);
-  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
-}
-async function as(browser: Browser, role: string) {
-  const page = await (await browser.newContext()).newPage();
-  await signIn(page, role);
-  return page;
-}
-async function add(page: Page, label: string, value: string) {
-  const input = page.getByLabel(label, { exact: true });
-  await input.fill(value);
-  await input.press("Enter");
-}
-/** Demo accounts keep their requests between runs, so each test uses its own title. */
-const uniqueTitle = () => "Account Manager " + crypto.randomUUID().slice(0, 8);
-const row = (page: Page, title: string) =>
-  page.getByRole("listitem").getByRole("button", { name: title });
-const saved = (page: Page) =>
-  expect(page.getByText("Draft saved", { exact: true })).toBeVisible();
-
-async function hiringNeed(page: Page, title: string) {
-  await click(page, "New request");
-  await page.getByLabel("Job title").fill(title);
-  await page
-    .getByLabel("Hiring justification")
-    .fill("Two new contracts need dedicated account coverage.");
-  await page.getByLabel("Target date").fill("2099-04-01");
-  await page.getByLabel("Location 1", { exact: true }).fill("Oran");
-  await page.getByLabel("Vacancies 1").fill("2");
-  await click(page, "Add location");
-  await page.getByLabel("Location 2", { exact: true }).fill("Tlemcen");
-}
-async function requirements(page: Page) {
-  await click(page, "Requirements");
-  await add(page, "New responsibility", "Manage accounts and renewals.");
-  await add(page, "Essential skills", "French, English");
-  await add(page, "Trainable skills", "CRM");
-}
-
+import {
+  click,
+  signIn,
+  as,
+  add,
+  uniqueTitle,
+  row,
+  saved,
+  hiringNeed,
+  requirements,
+} from "./staffing";
 test("a manager reopens a draft after sign-in, corrects it and submits it to HR", async ({
   page,
   browser,
@@ -337,6 +304,9 @@ test("HR clarifies a skill, compares the reply and releases only approved needs"
     "Revision 2",
   );
   await hr.goto("/workspace");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Resubmitted" }),
+  ).toContainText("HR director");
   await expect(row(hr, title)).toContainText("Resubmitted");
   await row(hr, title).click();
   await expect(hr.getByText(reply)).toBeVisible();
@@ -399,72 +369,155 @@ test("HR clarifies a skill, compares the reply and releases only approved needs"
   await recruiter.context().close();
 });
 
-test("a recruiter and manager author a posting and rubric independently", async ({
+test("tracking keeps site counts and the dated handoff across manager sessions", async ({
   page,
   browser,
 }) => {
   const title = uniqueTitle();
   await signIn(page, "Department manager");
   await hiringNeed(page, title);
-  await page.getByLabel("Vacancies 2").fill("1");
   await requirements(page);
-  await click(page, "Evaluation grid");
-  await click(page, "Add criterion");
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("combobox", { name: "Skill" }).selectOption("French");
-  await dialog
-    .getByRole("textbox", { name: "Criterion", exact: true })
-    .fill("Describe a contract");
-  await dialog.getByLabel("Score 1").fill("Cannot summarize terms");
-  await click(page, "Apply criterion");
   await click(page, "Review");
   await click(page, "Submit to HR");
   await expect(page.getByText(/Submitted to HR by/)).toBeVisible();
-  const hr = await as(browser, "HR director");
-  await row(hr, title).click();
-  await click(hr, "Approve");
-  await hr.getByLabel("Rationale").fill("Contracts confirmed.");
-  await click(hr, "Confirm approval");
-  await expect(hr.getByRole("dialog")).not.toBeVisible();
-  const recruiter = await as(browser, "Recruiter");
-  await row(recruiter, title).click();
-  await recruiter.getByRole("link", { name: "Open posting" }).click();
-  await recruiter.getByLabel("Job description").fill("Customer support");
-  await click(recruiter, "Save draft");
-  await saved(recruiter);
-  await recruiter.reload();
-  await expect(recruiter.getByLabel("Job description")).toHaveValue(
-    "Customer support",
+  await click(page, "Back to requests");
+  await expect(row(page, title)).toContainText("Oran × 2");
+  await expect(row(page, title)).toContainText("Tlemcen × 1");
+  await expect(row(page, title)).toContainText("HR director");
+  await page.getByLabel("Filter requests").selectOption("draft");
+  await expect(row(page, title)).toHaveCount(0);
+  await page.getByLabel("Filter requests").selectOption("submitted");
+  await row(page, title).click();
+  await expect(page).toHaveURL(/request=[a-f0-9-]+/);
+  const url = page.url();
+  await page.goBack();
+  await expect(row(page, title)).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  const manager = await as(browser, "Department manager");
+  await manager.setViewportSize({ width: 320, height: 760 });
+  await manager.goto(url);
+  await expect(manager.getByLabel("Request summary")).toContainText(
+    "Total3 vacancies",
   );
-  await fillPosting(recruiter);
-  await submitPreparation(recruiter);
-  await page.goto(recruiter.url());
-  await click(page, "Edit criterion 1");
-  await expect(dialog.getByLabel("Score 1")).toHaveValue(
-    "Cannot summarize terms",
-  );
-  await click(page, "Close editor");
-  await fillRubric(page);
+  await expect(
+    manager.getByRole("status").filter({ hasText: "HR director" }),
+  ).toBeVisible();
+  expect(
+    await manager.evaluate(() => document.documentElement.scrollWidth),
+  ).toBe(320);
+  await manager.goto("/workspace?request=" + crypto.randomUUID());
+  await expect(
+    manager.getByRole("alert").filter({ hasText: "not available" }),
+  ).toBeVisible();
+  await manager.context().close();
+});
+
+test("reopening a saved draft from the list reads the latest manager session", async ({
+  page,
+  browser,
+}) => {
+  const title = uniqueTitle();
+  await signIn(page, "Department manager");
+  await hiringNeed(page, title);
   await click(page, "Save draft");
   await saved(page);
-  await page.reload();
-  await expect(page.getByText("Explain a renewal in French")).toBeVisible();
-  await page.locator(".criteria summary:visible").first().click();
-  await expect(
-    page
-      .getByText("Unable to assess", { exact: true })
-      .filter({ visible: true }),
-  ).toBeVisible();
-  await submitPreparation(page);
-  await hr.goto(page.url());
-  await expect(
-    hr.getByText("Ready for HR review", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    hr.getByText("Reach experienced account managers."),
-  ).toBeVisible();
-  await expect(hr.getByText("Cover letter", { exact: true })).toBeVisible();
-  await expect(hr.getByText("Explain a renewal in English")).toBeVisible();
-  await recruiter.context().close();
-  await hr.context().close();
+  const other = await as(browser, "Department manager");
+  await other.goto(page.url());
+  await expect(other.getByLabel("Job title")).toHaveValue(title);
+  await click(page, "Back");
+  const longTitle = title + " <Sales> " + "A".repeat(120);
+  await other.getByLabel("Job title").fill(longTitle);
+  await click(other, "Save draft");
+  await saved(other);
+  await other.context().close();
+  await row(page, title).click();
+  await expect(page.getByLabel("Job title")).toHaveValue(longTitle);
+  await click(page, "Back");
+  await page.setViewportSize({ width: 320, height: 720 });
+  await expect(row(page, longTitle)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
 });
+for (const carried of [true, false])
+  test(
+    "a recruiter and manager author a posting and rubric independently " +
+      (carried ? "with a preliminary grid" : "from scratch"),
+    async ({ page, browser }) => {
+      const title = uniqueTitle();
+      await signIn(page, "Department manager");
+      await hiringNeed(page, title);
+      await page.getByLabel("Vacancies 2").fill("1");
+      await requirements(page);
+      const dialog = page.getByRole("dialog");
+      if (carried) {
+        await click(page, "Evaluation grid");
+        await click(page, "Add criterion");
+
+        await dialog
+          .getByRole("combobox", { name: "Skill" })
+          .selectOption("French");
+        await dialog
+          .getByRole("textbox", { name: "Criterion", exact: true })
+          .fill("Describe a contract");
+        await dialog.getByLabel("Score 1").fill("Cannot summarize terms");
+        await click(page, "Apply criterion");
+      }
+      await click(page, "Review");
+      await click(page, "Submit to HR");
+      await expect(page.getByText(/Submitted to HR by/)).toBeVisible();
+      const hr = await as(browser, "HR director");
+      await row(hr, title).click();
+      await click(hr, "Approve");
+      await hr.getByLabel("Rationale").fill("Contracts confirmed.");
+      await click(hr, "Confirm approval");
+      await expect(hr.getByRole("dialog")).not.toBeVisible();
+      const recruiter = await as(browser, "Recruiter");
+      await row(recruiter, title).click();
+      await recruiter.getByRole("link", { name: "Open posting" }).click();
+      await recruiter.getByLabel("Job description").fill("Customer support");
+      await click(recruiter, "Save draft");
+      await saved(recruiter);
+      await recruiter.reload();
+      await expect(recruiter.getByLabel("Job description")).toHaveValue(
+        "Customer support",
+      );
+      await fillPosting(recruiter);
+      await submitPreparation(recruiter);
+      await page.goto(recruiter.url());
+      if (carried) {
+        await click(page, "Edit criterion 1");
+        await expect(dialog.getByLabel("Score 1")).toHaveValue(
+          "Cannot summarize terms",
+        );
+        await click(page, "Close editor");
+      } else
+        await expect(
+          page.getByRole("button", { name: /Edit criterion/ }),
+        ).toHaveCount(0);
+      await fillRubric(page);
+      await click(page, "Save draft");
+      await saved(page);
+      await page.reload();
+      await expect(page.getByText("Explain a renewal in French")).toBeVisible();
+      await page.locator(".criteria summary:visible").first().click();
+      await expect(
+        page
+          .getByText("Unable to assess", { exact: true })
+          .filter({ visible: true }),
+      ).toBeVisible();
+      await submitPreparation(page);
+      await hr.goto(page.url());
+      await expect(
+        hr.getByText("Ready for HR review", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        hr.getByText("Reach experienced account managers."),
+      ).toBeVisible();
+      await expect(hr.getByText("Cover letter", { exact: true })).toBeVisible();
+      await expect(hr.getByText("Explain a renewal in English")).toBeVisible();
+      await recruiter.context().close();
+      await hr.context().close();
+    },
+  );

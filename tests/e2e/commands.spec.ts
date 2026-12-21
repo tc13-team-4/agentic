@@ -51,3 +51,22 @@ test("an unavailable review link never opens another request", async ({
     page.getByRole("heading", { name: "Approval center" }),
   ).toBeVisible();
 });
+
+test("a manager can cancel leaving unfinished work for the inbox", async ({
+  page,
+}) => {
+  test.skip(!!process.env.PREVIEW_ONLY, "Requires seeded accounts");
+  await page.goto("/");
+  await page.getByRole("button", { name: "Department manager" }).click();
+  await page.getByRole("button", { name: "New request", exact: true }).click();
+  await page.getByLabel("Job title").fill("Sales lead");
+  await page.keyboard.press("ControlOrMeta+k");
+  const prompt = page.waitForEvent("dialog").then(async (dialog) => {
+    const type = dialog.type();
+    await dialog.dismiss();
+    return type;
+  });
+  await page.getByRole("option", { name: /Inbox/ }).click();
+  expect(await prompt).toBe("beforeunload");
+  await expect(page.getByLabel("Job title")).toHaveValue("Sales lead");
+});

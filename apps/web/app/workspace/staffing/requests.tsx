@@ -1,6 +1,7 @@
 "use client";
-import "./staffing.css";
+import { useUnsavedWarning } from "../use-unsaved-warning";
 import { invalidateInbox } from "../inbox/use-inbox";
+import "./staffing.css";
 
 import { ProposalProvider } from "./suggestions";
 import { Assistant } from "./assistant";
@@ -66,19 +67,10 @@ function serialize(r: StaffingRequest) {
   ]);
 }
 
-function reviewStep(history: Saved["history"]) {
-  const field = history?.[0]?.field;
-  return field
-    ? steps.findIndex((step) => step.fields.some((f) => f === field))
-    : 0;
-}
-
 const labels = [...steps.map((step) => step.title), "Review"];
 
 export default function Requests({
   connected,
-  clarification,
-  loadError,
   department,
   initial,
   open,
@@ -87,8 +79,6 @@ export default function Requests({
   setRecord,
 }: {
   connected: boolean;
-  clarification?: StaffingRecord;
-  loadError?: string;
   department: string;
   /** Null when loading failed. Omitted in the standalone preview. */
   initial?: StaffingSummary[] | null;
@@ -99,7 +89,7 @@ export default function Requests({
   setRecord: (value: StaffingRecord | null) => void;
 }) {
   const [chat, setChat] = useState(false);
-  const [step, setStep] = useState(() => reviewStep(clarification?.history));
+  const [step, setStep] = useState(0);
   const [editing, setEditing] = useState(false);
 
   const heading = useRef<HTMLHeadingElement>(null);
@@ -118,22 +108,12 @@ export default function Requests({
   };
   const form = useForm<StaffingRequest>({
     resolver: zodResolver(requestSchema),
-    defaultValues: clarification?.content ?? blank,
+    defaultValues: blank,
   });
   const persisted = initial !== undefined;
   const [records, setRecords] = useState(initial ?? []);
-  const [saved, setSaved] = useState<Saved | null>(() =>
-    clarification
-      ? {
-          id: clarification.id,
-          version: clarification.version,
-          content: serialize(clarification.content),
-          history: clarification.history,
-          reply: clarification.reply ?? "",
-        }
-      : null,
-  );
-  const [reply, setReply] = useState(clarification?.reply ?? "");
+  const [saved, setSaved] = useState<Saved | null>(null);
+  const [reply, setReply] = useState("");
   const question = saved?.history?.[0];
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState<"load" | "save" | "submit" | null>(null);
@@ -149,12 +129,7 @@ export default function Requests({
     reply !== (saved?.reply ?? "") ||
     content !== (saved?.content ?? serialize(blank));
   const unfinished = persisted ? unsaved : form.formState.isDirty || step > 0;
-  useEffect(() => {
-    if (!persisted || !unsaved) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [persisted, unsaved]);
+  useUnsavedWarning(persisted && unsaved);
 
   function start(content: StaffingRequest, saved: Saved | null) {
     form.reset(content);
@@ -162,7 +137,12 @@ export default function Requests({
     setReply(saved?.reply ?? "");
     setNotice(null);
     setRecord(null);
-    setStep(reviewStep(saved?.history));
+    const field = saved?.history?.[0]?.field;
+    setStep(
+      field
+        ? steps.findIndex((step) => step.fields.some((f) => f === field))
+        : 0,
+    );
     setEditing(false);
   }
   function remember({ content, ...record }: StaffingRecord) {
@@ -185,7 +165,7 @@ export default function Requests({
     id: string;
     message: string;
   } | null>(null);
-  const editable = (r: StaffingRecord) =>
+  const editable = (r: Pick<StaffingRecord, "status">) =>
     r.status === "draft" || r.status === "clarification";
 
   function show(record: StaffingRecord) {
@@ -284,10 +264,10 @@ export default function Requests({
     if (submit && !result.error && !result.conflict) {
       result = await attempt(submitDraft(id, current));
       if (result.record) {
-        invalidateInbox();
         remember(result.record);
         start(blank, null);
         setRecord(result.record);
+        invalidateInbox();
         select(id, true);
       }
     }
@@ -358,7 +338,6 @@ export default function Requests({
             )}
           </button>
         </div>
-        {loadError && <p role="alert">{loadError}</p>}
         {initial === null && (
           <p role="alert" className="mt-4 text-sm">
             Your earlier requests could not be loaded. Refresh to try again.
@@ -411,10 +390,7 @@ export default function Requests({
                   manager
                   records={trackedRequests(records, filter, order)}
                   disabled={(record) =>
-                    !!busy ||
-                    (unfinished &&
-                      (record.status === "draft" ||
-                        record.status === "clarification"))
+                    !!busy || (unfinished && editable(record))
                   }
                   open={(id) => {
                     if (!unsaved && saved?.id === id) start(blank, null);

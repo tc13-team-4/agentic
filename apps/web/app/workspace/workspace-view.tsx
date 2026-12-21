@@ -42,13 +42,10 @@ export default function WorkspaceView({
   commands?: () => Promise<Loaded>;
 }) {
   const { label, title, Icon, empty, note } = roles[user.role];
-  const clarification =
-    user.role === "manager" && selected?.record?.status === "clarification"
-      ? selected.record
-      : undefined;
-  const [requestOpen, setRequestOpen] = useRequestView(home, clarification?.id);
+  const [requestOpen, setRequestOpen] = useRequestView(home);
   const [record, setRecord] = useState<StaffingRecord | null>(null);
   const candidate = user.role === "candidate";
+  const pathname = usePathname();
   const inboxOpen =
     useSearchParams().get("view") === "inbox" &&
     !!viewer &&
@@ -134,12 +131,6 @@ export default function WorkspaceView({
           children
         ) : user.role === "manager" ? (
           <Requests
-            clarification={clarification}
-            loadError={
-              selected && !clarification
-                ? "This clarification is no longer available."
-                : undefined
-            }
             connected={connected}
             initial={requests}
             open={requestOpen}

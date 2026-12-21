@@ -84,6 +84,15 @@ struct Submission {
     submitted_at: DateTime<Utc>,
 }
 
+/// Only activity dates cross the preparation boundary. Working content stays private.
+#[derive(Serialize, ToSchema, sqlx::FromRow)]
+struct PreparationActivity {
+    posting_updated_at: Option<DateTime<Utc>>,
+    posting_submitted_at: Option<DateTime<Utc>>,
+    rubric_updated_at: Option<DateTime<Utc>>,
+    rubric_submitted_at: Option<DateTime<Utc>>,
+}
+
 #[derive(Serialize, ToSchema)]
 pub(crate) struct StaffingRecord {
     id: Uuid,
@@ -92,6 +101,8 @@ pub(crate) struct StaffingRecord {
     updated_at: DateTime<Utc>,
     content: StaffingContent,
     submission: Option<Submission>,
+    #[serde(flatten)]
+    activity: PreparationActivity,
     history: Vec<ReviewEntry>,
     reply: Option<String>,
 }
@@ -106,6 +117,8 @@ pub(crate) struct StaffingSummary {
     department: String,
     updated_at: DateTime<Utc>,
     submission: Option<Submission>,
+    #[serde(flatten)]
+    activity: PreparationActivity,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -319,6 +332,8 @@ impl StaffingContent {
 
 #[derive(sqlx::FromRow)]
 struct Row {
+    #[sqlx(flatten)]
+    activity: PreparationActivity,
     id: Uuid,
     status: StaffingStatus,
     version: i32,
@@ -344,6 +359,7 @@ impl Row {
         };
         StaffingRecord {
             id: self.id,
+            activity: self.activity,
             status: self.status,
             version: self.version,
             updated_at: self.updated_at,
@@ -420,6 +436,7 @@ pub(crate) async fn list_staffing(
                 department: record.content.department,
                 updated_at: record.updated_at,
                 submission: record.submission,
+                activity: record.activity,
             })
             .collect(),
     ))

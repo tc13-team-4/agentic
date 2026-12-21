@@ -1,6 +1,6 @@
 "use client";
-import "./staffing.css";
 import { invalidateInbox } from "../inbox/use-inbox";
+import "./staffing.css";
 
 import { useRouter } from "next/navigation";
 import { useState, useRef, useTransition } from "react";
@@ -16,7 +16,7 @@ import {
 } from "./store";
 
 import { History, Time, fields, type Field } from "./history";
-import { nextStep } from "./tracker";
+import { lastActivity, nextStep, PreparationProgress } from "./tracker";
 import { vacancyTotal } from "./schema";
 
 export const offline = "Doxa is unavailable. Try again shortly.";
@@ -41,6 +41,16 @@ const next = {
   denied: "Closed",
   draft: "Continue editing",
 };
+function queueStep(r: StaffingRecord | StaffingSummary) {
+  if (r.status !== "approved") return next[r.status];
+  if (!r.posting_submitted_at)
+    return r.posting_updated_at
+      ? "Recruiter · Posting in progress"
+      : next.approved;
+  return r.rubric_submitted_at
+    ? "Ready for HR review"
+    : "Manager · Finalize rubric";
+}
 export function RecordList({
   records,
   manager,
@@ -95,7 +105,7 @@ export function RecordList({
               </small>
               {manager && r.submission && r.status !== "submitted" && (
                 <small>
-                  Updated <Time value={r.updated_at} />
+                  Updated <Time value={lastActivity(r)} />
                 </small>
               )}
             </span>
@@ -103,7 +113,7 @@ export function RecordList({
               <strong className="font-medium" data-state={r.status}>
                 {status(r)}
               </strong>
-              <small>{manager ? nextStep(r) : next[r.status]}</small>
+              <small>{manager ? nextStep(r) : queueStep(r)}</small>
             </span>
             <ChevronRight size={16} />
           </button>
@@ -123,7 +133,7 @@ export function RecordView({
   record: StaffingRecord;
   manager?: boolean;
   close: () => void;
-  preparationRole?: "manager" | "hr" | "recruiter";
+
   update?: (r: StaffingRecord) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -198,14 +208,12 @@ export function RecordView({
         className="my-4 flex flex-wrap items-center gap-2 border-y border-(--line) py-3 text-sm"
       >
         <strong data-state={record.status}>{status(record)}</strong>
-        <span className="mr-auto">{next[record.status]}</span>
-        {record.status === "approved" && (
+        <span className="mr-auto">
+          {manager ? nextStep(record) : queueStep(record)}
+        </span>
+        {!manager && record.status === "approved" && (
           <a className="secondary" href={"/workspace?preparation=" + record.id}>
-            {preparationRole === "manager"
-              ? "Open rubric"
-              : preparationRole === "hr"
-                ? "View preparation"
-                : "Open posting"}
+            {update ? "View preparation" : "Open posting"}
           </a>
         )}
         {active && (
@@ -227,6 +235,9 @@ export function RecordView({
           </div>
         )}
       </div>
+      {manager && record.status === "approved" && (
+        <PreparationProgress record={record} />
+      )}
       <section aria-label="Progress">
         {manager && record.history.length > 0 && (
           <h2 className="mt-6 font-semibold">Request history</h2>

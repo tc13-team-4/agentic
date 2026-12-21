@@ -1,11 +1,10 @@
+import { signIn } from "./staffing";
 import { expect, test, type Page } from "@playwright/test";
 
 test.skip(!!process.env.PREVIEW_ONLY, "Uses authenticated workspaces");
 
 async function enter(page: Page, role: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: role, exact: true }).click();
-  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await signIn(page, role);
   const token = (await page.context().cookies()).find(
     (c) => c.name === "doxa-session",
   )!.value;
@@ -129,4 +128,20 @@ test("candidate cannot subscribe or open internal tasks", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Page unavailable" }),
   ).toBeVisible();
+});
+test("a slow inbox read survives the next live check", async ({ page }) => {
+  await enter(page, "HR director");
+  let reads = 0;
+  await page.route("**/workspace/inbox-feed", async (route) => {
+    reads++;
+    const snapshot = await route.fetch();
+    // Keep the response in flight across the seven-second stream heartbeat.
+    await new Promise((resolve) => setTimeout(resolve, 8100));
+    await route.fulfill({ response: snapshot });
+  });
+  await page.goto("/workspace?view=inbox");
+  await expect(page.getByText(/pending · HR director/)).toBeVisible({
+    timeout: 13500,
+  });
+  expect(reads).toBe(1);
 });

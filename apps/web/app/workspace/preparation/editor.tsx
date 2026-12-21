@@ -1,4 +1,6 @@
 "use client";
+import { useUnsavedWarning } from "../use-unsaved-warning";
+import { invalidateInbox } from "../inbox/use-inbox";
 import { useState, useRef } from "react";
 import { useForm, FormProvider, useWatch } from "react-hook-form";
 import { ArrowLeft, Eye, Save } from "lucide-react";
@@ -39,6 +41,10 @@ export default function Preparation({
   const claimed =
     role === "recruiter" && data.posting_version > 0 && !data.posting;
   const editable = role !== "hr" && !submitted && !claimed;
+  const [postingDirty, setPostingDirty] = useState(false);
+  useUnsavedWarning(
+    editable && (manager ? form.formState.isDirty : postingDirty),
+  );
   const title = manager
     ? "Evaluation rubric"
     : role === "hr"
@@ -58,6 +64,8 @@ export default function Preparation({
       );
       if (result.data) {
         setData(result.data);
+        setPostingDirty(false);
+        if (submit) invalidateInbox();
         setSaved(!submit);
         if (!submit) form.reset(form.getValues());
       } else setError(result.error ?? "Could not save your work.");
@@ -162,6 +170,7 @@ export default function Preparation({
                 posting={posting}
                 change={(p) => {
                   setSaved(false);
+                  setPostingDirty(true);
                   setPosting(p);
                 }}
               />

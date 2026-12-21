@@ -101,21 +101,33 @@ function Task({
   since,
   reminder,
 }: components["schemas"]["InboxItem"]) {
-  const label = {
-    clarify: "Respond to HR",
-    posting: "Prepare posting",
-    review: revision > 1 ? "Review resubmission" : "Review request",
-  }[action];
-  const note = {
-    clarify: "Active · HR needs clarification",
-    posting: "Approved · Sourcing plan required",
-    review: revision > 1 ? "Manager replied" : "Awaiting HR decision",
+  const { label, note, destination } = {
+    clarify: {
+      label: "Respond to HR",
+      note: "Active · HR needs clarification",
+      destination: "request",
+    },
+    posting: {
+      label: "Prepare posting",
+      note: "Approved · Sourcing plan required",
+      destination: "preparation",
+    },
+    rubric: {
+      label: "Finalize rubric",
+      note: "Approved · Scoring guidance required",
+      destination: "preparation",
+    },
+    review: {
+      label: revision > 1 ? "Review resubmission" : "Review request",
+      note: revision > 1 ? "Manager replied" : "Awaiting HR decision",
+      destination: "request",
+    },
   }[action];
 
   return (
     <li>
       <a
-        href={`/workspace?request=${request_id}`}
+        href={`/workspace?${destination}=${request_id}`}
         className="flex items-center gap-3 py-5 hover:bg-(--wash) group"
       >
         <div className="grid flex-1 min-w-0 gap-3 lg:grid-cols-[1fr_1fr_auto] items-center">

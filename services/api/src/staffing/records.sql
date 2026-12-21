@@ -16,8 +16,12 @@ SELECT r.id, r.status, r.version, r.updated_at,
     left join doxa.audit_events answer on answer.source_event_id=e.id and answer.action='staffing_request.replied'
     where h.request_id=r.id
     ) end as history,
+    p.updated_at as posting_updated_at, p.submitted_at as posting_submitted_at,
+    g.updated_at as rubric_updated_at, g.submitted_at as rubric_submitted_at,
     v.revision, v.submitted_at, a.display_name AS submitted_by
 FROM doxa.staffing_requests r
+LEFT JOIN doxa.preparations p ON p.request_id=r.id AND p.kind='posting'
+LEFT JOIN doxa.preparations g ON g.request_id=r.id AND g.kind='rubric'
 LEFT JOIN LATERAL (
     SELECT * FROM doxa.staffing_request_revisions
     WHERE request_id = r.id ORDER BY revision DESC LIMIT 1
