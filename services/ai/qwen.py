@@ -53,7 +53,7 @@ def status_error(status: int) -> ProviderError:
         )
     if status < 500:
         return RequestRejected(
-            f"Gateway rejected request (HTTP {status}). Check format or feature support."
+            f"Gateway rejected request (HTTP {status}). Check the model ID, format and feature support."
         )
     return ProviderError(f"HTTP {status}. Gateway unavailable. Try again later.")
 
@@ -169,7 +169,11 @@ class Qwen:
                 or message.get("role", "assistant") != "assistant"
                 or message.get("function_call") is not None
                 or choice.get("finish_reason")
-                not in (None, "tool_calls" if message.get("tool_calls") else "stop")
+                not in (
+                    None,
+                    "stop",
+                    *(["tool_calls"] if message.get("tool_calls") else []),
+                )
             ):
                 raise InvalidResponse()
             returned = data.get("model")

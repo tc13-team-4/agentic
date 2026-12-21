@@ -60,7 +60,7 @@ def test_requires_safe_server_config(
         (401, "credential"),
         (403, "credential"),
         (404, "model"),
-        (400, "rejected"),
+        (400, "model ID"),
         (429, "rate"),
         (503, "unavailable"),
         (200, "invalid"),
@@ -287,3 +287,38 @@ def test_gateway_can_omit_only_the_routing_prefix(
 
     monkeypatch.setattr(httpx.AsyncClient, "send", send)
     assert asyncio.run(Qwen.from_env().completion(messages)) == ("OK", match)
+
+
+@pytest.mark.parametrize(
+    ("reason", "accepted"),
+    [("stop", True), ("tool_calls", True), (None, True), ("length", False)],
+)
+def test_forced_tool_finish_reason(
+    monkeypatch: pytest.MonkeyPatch, reason: str | None, accepted: bool
+) -> None:
+    class Preview(BaseModel, extra="forbid"):
+        number: int
+
+    async def send(
+        self: httpx.AsyncClient, request: httpx.Request, **kwargs: object
+    ) -> httpx.Response:
+        call = {
+            "type": "function",
+            "function": {"name": "Preview", "arguments": '{"number":1}'},
+        }
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {"finish_reason": reason, "message": {"tool_calls": [call]}}
+                ]
+            },
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    result = Qwen.from_env().structured(messages, Preview, mode="tool")
+    if accepted:
+        assert asyncio.run(result) == Preview(number=1)
+    else:
+        with pytest.raises(ProviderError):
+            asyncio.run(result)

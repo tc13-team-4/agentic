@@ -25,7 +25,7 @@ The command uses fixed inputs only, including one deliberately invalid synthetic
 
 ## Capability matrix
 
-Timings below come from the final diagnostic run, with additional controls identified separately. Across three runs, basic chat took 1,474, 5,719 and 1,019 ms. The sample is too small for a latency guarantee. No feature was conclusively ruled out.
+Timings below come from the final diagnostic run, with additional controls identified separately. Across three runs, basic chat took 1,474, 5,719 and 1,019 ms. The sample is too small for a latency guarantee. No feature was conclusively ruled out. After this run the adapter began accepting a forced tool call that ends with `stop`. That change is covered by offline tests only. Repeat the live run to confirm it.
 
 | Capability | Verification method | Observed result | Status | Limitations | Recommended fallback |
 |---|---|---|---|---|---|
