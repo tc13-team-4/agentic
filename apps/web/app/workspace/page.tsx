@@ -1,10 +1,10 @@
-import { Wordmark, EmptyState } from "@doxa/ui";
+import { Wordmark } from "@doxa/ui";
 import { LogOut } from "lucide-react";
 import { redirect } from "next/navigation";
 import { identity } from "../session";
 import { signOut } from "../actions";
-import { isRole, roles } from "../roles";
-import Sidebar from "./sidebar";
+import { isRole } from "../roles";
+import WorkspaceView from "./workspace-view";
 
 export default async function Workspace() {
   const user = await identity();
@@ -32,42 +32,8 @@ export default async function Workspace() {
         </div>
       </main>
     );
-  const { label, title, Icon, empty, note } = roles[user.role];
-  const candidate = user.role === "candidate";
-  const nav = (
-    <nav aria-label="Workspace">
-      <a href="/workspace" aria-current="page" title={title}>
-        <Icon size={18} />
-        <span>{title}</span>
-      </a>
-    </nav>
-  );
+  const { role, department, display_name } = user;
   return (
-    <div className={candidate ? "portal" : "workspace"}>
-      {candidate ? (
-        <header>
-          <Wordmark />
-          {nav}
-        </header>
-      ) : (
-        <Sidebar>{nav}</Sidebar>
-      )}
-      <main className="content">
-        <div className="identity">
-          <div>
-            <strong>{user.display_name}</strong>
-            <span>
-              {label}
-              {user.department && " · " + user.department}
-            </span>
-          </div>
-          {logout}
-        </div>
-        <div className="work">
-          <h1>{title}</h1>
-          <EmptyState title={empty}>{note}</EmptyState>
-        </div>
-      </main>
-    </div>
+    <WorkspaceView user={{ role, department, display_name }} logout={logout} />
   );
 }

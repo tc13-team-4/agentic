@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 import { loadEnvFile } from "node:process";
 
-loadEnvFile(".env");
+if (!process.env.PREVIEW_ONLY) loadEnvFile(".env");
 export default defineConfig({
   testDir: "./tests/e2e",
   timeout: 90000,
