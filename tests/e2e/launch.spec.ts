@@ -57,7 +57,8 @@ test("HR returns then approves a version and the recruiter activates it", async 
   await hr.goto("/workspace?view=inbox");
   await expect(task(hr, id)).toContainText("Version 2");
   await task(hr, id).click();
-  await expect(hr.getByText("Permanent, 40 hours")).toBeVisible();
+  const versions = hr.getByRole("region", { name: "Versions", exact: true });
+  await expect(versions.getByText("Permanent, 40 hours")).toBeVisible();
   await click(hr, "Approve version 2");
   await hr.getByLabel("Reason").fill("Terms are complete.");
   await click(hr, "Confirm approval");
@@ -115,6 +116,32 @@ test("HR returns then approves a version and the recruiter activates it", async 
   await hr.goto(open);
   await hr.getByText("Version 2 · Approved and used").click();
   await expect(hr.getByText("Channels used: Job boards")).toBeVisible();
+
+  // Comparing versions is read-only: the latest is set against version 2.
+  const compare = hr.getByRole("region", { name: "Compare versions" });
+  await expect(compare.getByLabel("From")).toHaveValue("2");
+  await expect(compare.getByLabel("To")).toHaveValue("3");
+  await expect(compare.getByRole("group", { name: "Version 2" })).toContainText(
+    "Assess contract writing.",
+  );
+  await expect(compare).toContainText("French · Criterion");
+  await expect(compare).toContainText("Write a renewal in French");
+  await compare.getByLabel("From").selectOption("1");
+  await compare.getByLabel("To").selectOption("2");
+  await expect(compare.getByRole("group", { name: "Version 1" })).toContainText(
+    "State the weekly hours.",
+  );
+  await expect(compare).toContainText("Permanent, 40 hours");
+  await expect(
+    compare.getByRole("region", { name: "Evaluation rubric" }),
+  ).toContainText("No changes.");
+  await manager.goto(open);
+  const own = manager.getByRole("region", { name: "Compare versions" });
+  await expect(own).toContainText("Write a renewal in French");
+  await expect(own).not.toContainText("Posting and sourcing strategy");
+  await expect(own).toContainText("Only HR and each part's author");
+  await hr.goto(open);
+  await expect(status(hr)).toContainText("Version 3 is awaiting HR review");
   await hr.goto("/workspace/audit?record=" + id);
   await expect(
     hr.getByRole("heading", { name: "Launch package approved" }),

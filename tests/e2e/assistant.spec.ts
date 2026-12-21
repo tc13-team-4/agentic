@@ -99,6 +99,32 @@ test("status links to the manager's own draft and an assisted save is audited wi
   await hrPage.context().close();
 });
 
+test("without Qwen a new hiring need points to the form, and only a manager gets it", async ({
+  page,
+  browser,
+}) => {
+  const need = "We need two backend developers in Algiers next month.";
+  await signIn(page, "Department manager");
+  await ask(page, need);
+  await expect(panel(page)).toContainText("Nothing was filled in.");
+  await expect(
+    page.getByRole("button", { name: "Add to the form" }),
+  ).toHaveCount(0);
+  await panel(page).getByRole("link", { name: "New staffing request" }).click();
+  await expect(page.getByLabel("Job title")).toHaveValue("");
+  await ask(page, "Write the job posting for me");
+  await expect(panel(page)).toContainText("I can’t write a job posting");
+
+  const hrPage = await (await browser.newContext()).newPage();
+  await signIn(hrPage, "HR director");
+  await ask(hrPage, need);
+  await expect(panel(hrPage)).toContainText("I can’t do that here.");
+  await expect(
+    panel(hrPage).getByRole("link", { name: "New staffing request" }),
+  ).toHaveCount(0);
+  await hrPage.context().close();
+});
+
 test("roles without actions have no assistant and FastAPI refuses direct calls", async ({
   page,
 }) => {

@@ -9,6 +9,7 @@ import { Grid, Criteria } from "../staffing/grid";
 import { type StaffingRequest } from "../staffing/schema";
 import { preparationRequest, type Package } from "./store";
 import { PostingEditor, PostingPreview, Sites, startPosting } from "./posting";
+import { VersionCompare } from "./compare";
 import { LaunchStatus, LaunchVersions } from "./launch";
 import "../staffing/staffing.css";
 
@@ -272,6 +273,7 @@ export default function Preparation({
           </dialog>
         </>
       )}
+      <VersionCompare versions={data.versions} />
       <LaunchVersions
         versions={data.versions}
         request={r}

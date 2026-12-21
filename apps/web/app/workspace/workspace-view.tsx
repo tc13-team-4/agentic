@@ -167,7 +167,7 @@ export default function WorkspaceView({
           owner={assistant}
           hint={
             user.role === "manager"
-              ? "Ask where a request stands, or describe a change to one of your drafts. You review every change before it is saved."
+              ? "Describe a new hiring need, ask where a request stands, or change one of your drafts. You review everything before it is saved."
               : "Ask where a submitted request stands. Decisions stay in the workspace."
           }
         />

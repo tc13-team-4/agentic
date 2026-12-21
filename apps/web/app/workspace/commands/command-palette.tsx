@@ -90,8 +90,10 @@ export default function CommandPalette({ load }: { load: Load }) {
             }
             onSelect={(href) => {
               // Leaving an editor entirely must honor its beforeunload warning.
+              // Record pages load fresh, so the server checks access again.
               if (
                 href === "/workspace?view=inbox" ||
+                /[?&](request|preparation)=/.test(href) ||
                 new URL(location.href).searchParams.has("preparation")
               ) {
                 window.location.assign(href);
@@ -149,6 +151,10 @@ function Palette({
   const index = Math.min(active, matches.length - 1);
   const selected = matches[index];
   const error = result && "error" in result ? result.error : undefined;
+  const partial =
+    result && "recordsFailed" in result && result.recordsFailed
+      ? ". Your records could not be loaded."
+      : "";
 
   function choose(href: string) {
     // Closing first returns focus to where the palette was opened.
@@ -253,11 +259,11 @@ function Palette({
           >
             {!result
               ? "Loading actions…"
-              : matches.length
-                ? `${matches.length} ${matches.length === 1 ? "action" : "actions"}`
-                : query.trim()
-                  ? `No actions match “${query.trim()}”.`
-                  : "No actions available."}
+              : (matches.length
+                  ? `${matches.length} ${matches.length === 1 ? "action" : "actions"}`
+                  : query.trim()
+                    ? `No actions match “${query.trim()}”.`
+                    : "No actions available.") + partial}
           </p>
         )}
       </div>

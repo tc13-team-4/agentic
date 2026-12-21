@@ -1,8 +1,9 @@
 "use server";
 import { identity } from "../../session";
-import { commandsFor, type Command } from "./registry";
+import { commandsFor, recordsFor, type Command } from "./registry";
 
-export type Loaded = { commands: Command[] } | { error: string };
+export type Loaded =
+  { commands: Command[]; recordsFailed?: boolean } | { error: string };
 
 export async function loadCommands(): Promise<Loaded> {
   const user = await identity();
@@ -12,7 +13,13 @@ export async function loadCommands(): Promise<Loaded> {
   if (user === "denied" || user.role === "candidate")
     return { error: "This account has no actions here." };
   try {
-    return { commands: await commandsFor(user) };
+    const [commands, records] = await Promise.all([
+      commandsFor(user),
+      recordsFor(user).catch(() => null),
+    ]);
+    return records
+      ? { commands: [...commands, ...records] }
+      : { commands, recordsFailed: true };
   } catch {
     return { error: "Actions could not be loaded. Try again." };
   }

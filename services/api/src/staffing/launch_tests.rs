@@ -407,6 +407,120 @@ async fn launch_events_carry_their_campaign_and_keep_audit_access_narrow() {
     assert_eq!(granted, 0);
 }
 
+/// Every table a version read could touch, summarized so any write shows up.
+async fn snapshot(api: &Api) -> Value {
+    sqlx::query_scalar(
+        "select jsonb_build_array(
+            (select count(*) from doxa.audit_events),
+            (select max(id) from doxa.audit_events),
+            (select count(*) from doxa.launch_packages),
+            (select count(*) from doxa.launch_reviews),
+            (select count(*) from doxa.launch_revisions),
+            (select count(*) from doxa.campaign_launches),
+            (select jsonb_agg(to_jsonb(p) order by request_id, kind) from doxa.preparations p))",
+    )
+    .fetch_one(&api.0.db)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL with the migrations applied"]
+async fn comparing_versions_shows_authors_and_reasons_and_writes_nothing() {
+    let l = Launch::submitted().await;
+    let back =
+        json!({"revision":1,"outcome":"returned","parts":["posting"],"reason":"State the terms"});
+    assert_eq!(l.post(l.hr, "/review", back).await.0, 200);
+    let mut v2 = posting();
+    v2["terms"] = json!("Permanent, 40 hours");
+    assert_eq!(l.write_posting(1, v2.clone()).await, 200);
+    assert_eq!(l.approve(2).await, 200);
+    // Both authors reopen version 2, and their edits become version 3.
+    assert_eq!(l.revise(l.recruiter, 2).await, 200);
+    assert_eq!(l.revise(l.manager, 2).await, 200);
+    let mut v3 = v2.clone();
+    v3["channels"] = json!([{"channel":"Job boards","reason":"Wider reach"}]);
+    v3["essential"] = json!(["French", "English", "Negotiation"]);
+    assert_eq!(l.write_posting(2, v3.clone()).await, 200);
+    assert_eq!(l.write_rubric(1, "Write a renewal").await, 200);
+    assert_eq!(l.approve(3).await, 200);
+
+    let other = l.api.account("recruiter").await;
+    let stranger = l.api.account("manager").await;
+    let mut outsiders = vec![];
+    for role in ["assessor", "coordinator", "candidate"] {
+        outsiders.push(l.api.account(role).await);
+    }
+    let before = snapshot(&l.api).await;
+    let hr = l.view(l.hr).await;
+    let versions = &hr["versions"];
+    assert_eq!(versions.as_array().unwrap().len(), 3);
+    assert_eq!(
+        (&versions[0]["posting"], &versions[1]["posting"]),
+        (&v3, &v2)
+    );
+    assert_eq!(versions[0]["rubric"], rubric("Write a renewal"));
+    assert_eq!(versions[1]["rubric"], rubric("Explain a renewal"));
+    assert_eq!(versions[2]["decision"]["outcome"], "returned");
+    assert_eq!(versions[2]["decision"]["reason"], "State the terms");
+    assert_eq!(versions[1]["decision"]["outcome"], "approved");
+    assert_eq!(versions[1]["decision"]["author"], "Synthetic hr");
+    let reopened: Vec<_> = versions[1]["revisions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["part"].clone(), r["author"].clone(), r["reason"].clone()))
+        .collect();
+    assert_eq!(
+        reopened,
+        [
+            (
+                json!("posting"),
+                json!("Synthetic recruiter"),
+                json!("New contract terms")
+            ),
+            (
+                json!("rubric"),
+                json!("Synthetic manager"),
+                json!("New contract terms")
+            ),
+        ]
+    );
+    assert_eq!(versions[0]["posting_author"], "Synthetic recruiter");
+    assert_eq!(versions[0]["rubric_author"], "Synthetic manager");
+
+    // Each author compares only their own part. The other part stays hidden.
+    let recruiter = l.view(l.recruiter).await;
+    let manager = l.view(l.manager).await;
+    for v in 0..3 {
+        assert!(!recruiter["versions"][v]["posting"].is_null());
+        assert!(recruiter["versions"][v]["rubric"].is_null());
+        assert!(manager["versions"][v]["posting"].is_null());
+        assert!(!manager["versions"][v]["rubric"].is_null());
+    }
+    let view = l.view(other).await;
+    for v in 0..3 {
+        assert!(view["versions"][v]["posting"].is_null());
+        assert!(view["versions"][v]["rubric"].is_null());
+    }
+    // A manager outside the request learns nothing, not even that it exists.
+    let path = format!("/{}/preparation", l.id);
+    let (status, body) = l.api.call(stranger, "GET", &path, None).await;
+    assert_eq!(status, 404);
+    assert!(!body.to_string().contains("Synthetic"), "{body}");
+    for user in outsiders {
+        let (status, body) = l.api.call(user, "GET", &path, None).await;
+        assert_eq!(status, 403);
+        assert!(!body.to_string().contains("Synthetic"), "{body}");
+    }
+    // Opening versions again changes no record and writes no event.
+    for user in [l.hr, l.recruiter, l.manager, l.hr] {
+        l.view(user).await;
+    }
+    assert_eq!(snapshot(&l.api).await, before);
+    assert_eq!(l.view(l.hr).await["stage"], "approved");
+}
+
 #[test]
 fn campaign_references_start_with_the_title_initials() {
     assert_eq!(initials("Account Manager"), "AM");
