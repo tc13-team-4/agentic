@@ -63,16 +63,19 @@ export default async function Workspace({
       </main>
     );
   const selected =
-    (role === "hr" || role === "recruiter") && request !== undefined && !view
+    (role === "manager" || role === "hr" || role === "recruiter") &&
+    request !== undefined &&
+    !view
       ? typeof request === "string" && /^[0-9a-f-]{36}$/i.test(request)
         ? await loadRequest(request)
         : { error: "This request is not available to your account." }
       : undefined;
-  const requests = selected
-    ? undefined
-    : role === "manager" || role === "hr" || role === "recruiter"
-      ? await staffingRequests()
-      : undefined;
+  const requests =
+    view === "inbox" || (selected && role !== "manager")
+      ? undefined
+      : role === "manager" || role === "hr" || role === "recruiter"
+        ? await staffingRequests()
+        : undefined;
   return (
     <WorkspaceView
       viewer={user.id}

@@ -78,6 +78,8 @@ test("HR sees a new submission live and loses the review action when a manager r
   await expect(reply).toContainText("Respond to HR");
   await managerPage.reload();
   await expect(reply).toHaveCount(1);
+  await reply.click();
+  await expect(managerPage.getByLabel("Reply to HR")).toBeVisible();
   await managerPage.close();
 });
 
@@ -112,4 +114,19 @@ test("inbox recovers when a snapshot fails and falls back to polling when stream
   );
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await stream;
+});
+
+test("candidate cannot subscribe or open internal tasks", async ({ page }) => {
+  await enter(page, "Candidate");
+  await expect(page.getByRole("link", { name: "Inbox" })).toHaveCount(0);
+  for (const path of [
+    "/workspace/inbox-feed",
+    "/workspace/inbox-feed?stream=1",
+  ]) {
+    expect((await page.request.get(path)).status()).toBe(403);
+  }
+  await page.goto("/workspace?view=inbox");
+  await expect(
+    page.getByRole("heading", { name: "Page unavailable" }),
+  ).toBeVisible();
 });

@@ -1,5 +1,6 @@
 "use client";
 import "./staffing.css";
+import { invalidateInbox } from "../inbox/use-inbox";
 
 import { useRouter } from "next/navigation";
 import { useState, useRef, useTransition } from "react";
@@ -137,6 +138,7 @@ export function RecordView({
       );
     dialog.current?.close();
     update?.(result.record);
+    invalidateInbox();
     window.scrollTo(0, 0);
   }
   const ask = choice.field;

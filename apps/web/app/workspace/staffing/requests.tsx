@@ -1,5 +1,6 @@
 "use client";
 import "./staffing.css";
+import { invalidateInbox } from "../inbox/use-inbox";
 
 import { ProposalProvider } from "./suggestions";
 import { Assistant } from "./assistant";
@@ -62,10 +63,19 @@ function serialize(r: StaffingRequest) {
   ]);
 }
 
+function reviewStep(history: Saved["history"]) {
+  const field = history?.[0]?.field;
+  return field
+    ? steps.findIndex((step) => step.fields.some((f) => f === field))
+    : 0;
+}
+
 const labels = [...steps.map((step) => step.title), "Review"];
 
 export default function Requests({
   connected,
+  clarification,
+  loadError,
   department,
   initial,
   open,
@@ -74,6 +84,8 @@ export default function Requests({
   setRecord,
 }: {
   connected: boolean;
+  clarification?: StaffingRecord;
+  loadError?: string;
   department: string;
   /** Null when loading failed. Omitted in the standalone preview. */
   initial?: StaffingSummary[] | null;
@@ -84,7 +96,7 @@ export default function Requests({
   setRecord: (value: StaffingRecord | null) => void;
 }) {
   const [chat, setChat] = useState(false);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(() => reviewStep(clarification?.history));
   const [editing, setEditing] = useState(false);
 
   const heading = useRef<HTMLHeadingElement>(null);
@@ -103,12 +115,22 @@ export default function Requests({
   };
   const form = useForm<StaffingRequest>({
     resolver: zodResolver(requestSchema),
-    defaultValues: blank,
+    defaultValues: clarification?.content ?? blank,
   });
   const persisted = initial !== undefined;
   const [records, setRecords] = useState(initial ?? []);
-  const [saved, setSaved] = useState<Saved | null>(null);
-  const [reply, setReply] = useState("");
+  const [saved, setSaved] = useState<Saved | null>(() =>
+    clarification
+      ? {
+          id: clarification.id,
+          version: clarification.version,
+          content: serialize(clarification.content),
+          history: clarification.history,
+          reply: clarification.reply ?? "",
+        }
+      : null,
+  );
+  const [reply, setReply] = useState(clarification?.reply ?? "");
   const question = saved?.history?.[0];
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState<"load" | "save" | "submit" | null>(null);
@@ -137,12 +159,7 @@ export default function Requests({
     setReply(saved?.reply ?? "");
     setNotice(null);
     setRecord(null);
-    const field = saved?.history?.[0]?.field;
-    setStep(
-      field
-        ? steps.findIndex((step) => step.fields.some((f) => f === field))
-        : 0,
-    );
+    setStep(reviewStep(saved?.history));
     setEditing(false);
   }
   function remember({ content, ...record }: StaffingRecord) {
@@ -207,6 +224,7 @@ export default function Requests({
     if (submit && !result.error && !result.conflict) {
       result = await attempt(submitDraft(id, current));
       if (result.record) {
+        invalidateInbox();
         remember(result.record);
         start(blank, null);
         setRecord(result.record);
@@ -257,6 +275,7 @@ export default function Requests({
             )}
           </button>
         </div>
+        {loadError && <p role="alert">{loadError}</p>}
         {initial === null && (
           <p role="alert" className="mt-4 text-sm">
             Your earlier requests could not be loaded. Refresh to try again.
