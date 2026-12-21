@@ -223,8 +223,8 @@ test("a failed load can be retried and an expired session is explained", async (
   await palette(page).getByRole("button", { name: "Try again" }).press("Enter");
   await expect(palette(page).getByRole("option")).toHaveCount(2);
   await expect(search(page)).toBeFocused();
+  // Reopening at once must work, before the closed dialog has reported back.
   await page.keyboard.press("Escape");
-  await expect(palette(page)).toHaveCount(0);
   account.status = 401;
   await page.keyboard.press(shortcut);
   await expect(alert).toHaveText("Your session expired. Sign in again.");

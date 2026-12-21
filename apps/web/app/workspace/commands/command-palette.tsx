@@ -22,7 +22,10 @@ const fold = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 export default function CommandPalette({ load }: { load: Load }) {
-  const [open, setOpen] = useState(false);
+  // Each opening has its own number. A dialog reports its close slightly late, and
+  // that must not dismiss a palette opened in the meantime.
+  const [opening, setOpening] = useState(0);
+  const openings = useRef(0);
   const [pending, startTransition] = useTransition();
   const navigated = useRef(false);
   const router = useRouter();
@@ -46,7 +49,7 @@ export default function CommandPalette({ load }: { load: Load }) {
       event.preventDefault();
       // An open modal, such as a confirmation, must be answered first.
       if (!event.repeat && !document.querySelector("dialog:modal"))
-        setOpen(true);
+        setOpening(++openings.current);
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -71,17 +74,20 @@ export default function CommandPalette({ load }: { load: Load }) {
         aria-haspopup="dialog"
         aria-keyshortcuts={mac ? "Meta+K" : "Control+K"}
         aria-busy={pending}
-        onClick={() => setOpen(true)}
+        onClick={() => setOpening(++openings.current)}
       >
         <Search size={16} />
         <span>Find an action</span>
         <kbd>{mac ? "⌘ K" : "Ctrl K"}</kbd>
       </button>
-      {open &&
+      {opening > 0 &&
         createPortal(
           <Palette
+            key={opening}
             load={load}
-            onClose={() => setOpen(false)}
+            onClose={() =>
+              setOpening((current) => (current === opening ? 0 : current))
+            }
             onSelect={(href) => {
               navigated.current = true;
               startTransition(() => router.push(href));
