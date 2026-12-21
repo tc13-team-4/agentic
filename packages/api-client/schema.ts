@@ -328,6 +328,11 @@ export interface components {
         /** @enum {string} */
         Role: "manager" | "hr" | "recruiter" | "coordinator" | "assessor" | "candidate";
         SaveDraft: {
+            /**
+             * @description The assistant proposed this content and the manager confirmed it. This records
+             *     an audit event and can only change a draft that was never submitted.
+             */
+            assisted?: boolean;
             content: components["schemas"]["StaffingContent"];
             reply?: string | null;
             /**

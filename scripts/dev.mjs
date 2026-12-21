@@ -13,6 +13,7 @@ const {
   QWEN_TIMEOUT_SECONDS,
   QWEN_API_KEY,
   DOXA_GUIDE_TOKEN,
+  DOXA_ASSISTANT_TOKEN,
   ...base
 } = process.env;
 if (
@@ -28,6 +29,9 @@ const guide =
   DEMO_MODE === "true" && QWEN_CHAT_URL && QWEN_MODEL && QWEN_API_KEY
     ? { DOXA_GUIDE_TOKEN: randomUUID() }
     : {};
+// Status answers work without Qwen, so this does not depend on its settings.
+const assistant =
+  DEMO_MODE === "true" ? { DOXA_ASSISTANT_TOKEN: randomUUID() } : {};
 const services = [];
 function run(command, args, env) {
   const child = spawn(command, args, {
@@ -75,7 +79,14 @@ if (process.argv.includes("--non-demo")) {
       "--port",
       "8000",
     ],
-    { ...guide, QWEN_CHAT_URL, QWEN_API_KEY, QWEN_MODEL, QWEN_TIMEOUT_SECONDS },
+    {
+      ...guide,
+      ...assistant,
+      QWEN_CHAT_URL,
+      QWEN_API_KEY,
+      QWEN_MODEL,
+      QWEN_TIMEOUT_SECONDS,
+    },
   );
   run(
     "pnpm",
@@ -84,6 +95,6 @@ if (process.argv.includes("--non-demo")) {
       "@doxa/web",
       process.argv.includes("--production") ? "start" : "dev",
     ],
-    { ...auth, ...guide, DEMO_MODE, DEMO_PASSWORD },
+    { ...auth, ...guide, ...assistant, DEMO_MODE, DEMO_PASSWORD },
   );
 }

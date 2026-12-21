@@ -1,7 +1,7 @@
 import { LogOut } from "lucide-react";
 import { redirect } from "next/navigation";
 import { signOut } from "../../actions";
-import { identity } from "../../session";
+import { assistantOwner, identity } from "../../session";
 import { loadCommands } from "../commands/load";
 import WorkspaceView from "../workspace-view";
 
@@ -13,6 +13,7 @@ export async function Frame({ children }: { children: React.ReactNode }) {
   return (
     <WorkspaceView
       user={{ role, department, display_name }}
+      assistant={assistantOwner(user)}
       commands={role === "candidate" ? undefined : loadCommands}
       logout={
         <form action={signOut}>

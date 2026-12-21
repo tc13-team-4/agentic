@@ -1,0 +1,376 @@
+import { test as base, expect, type Page } from "@playwright/test";
+import { createServer, type IncomingMessage } from "node:http";
+import { once } from "node:events";
+
+const id = "11111111-1111-4111-8111-111111111111";
+const other = "22222222-2222-4222-8222-222222222222";
+const draft = {
+  jobTitle: "Account Manager",
+  department: "Sales",
+  justification: "Two new contracts.",
+  targetDate: "2099-04-01",
+  vacancies: [{ location: "Oran", count: "2" }],
+  responsibilities: ["Manage renewals."],
+  essential: ["French"],
+  preferred: [],
+  trainable: ["CRM"],
+  criteria: [],
+};
+const proposed = {
+  ...draft,
+  targetDate: "2099-05-02",
+  vacancies: [...draft.vacancies, { location: "Tlemcen", count: "1" }],
+};
+type Turn = { messages: { role: string; content: string }[]; choice?: string };
+
+async function json(req: IncomingMessage) {
+  let body = "";
+  for await (const chunk of req) body += chunk;
+  return JSON.parse(body);
+}
+
+/** Axum with one draft, following the same version and retry rules. */
+class World {
+  role = "manager";
+  version = 1;
+  content: unknown = draft;
+  writes: { version: number; content: unknown; assisted?: boolean }[] = [];
+  events = 0;
+  /** Saves the change but loses the response, as a dropped connection would. */
+  loseResponse = false;
+  turns: Turn[] = [];
+  status = 200;
+  reply: Record<string, unknown> = {};
+
+  record() {
+    return {
+      id,
+      status: "draft",
+      version: this.version,
+      updated_at: "2026-12-20T10:00:00Z",
+      content: this.content,
+      submission: null,
+    };
+  }
+  summary() {
+    const { content, version: _, ...rest } = this.record();
+    const { jobTitle, department } = content as typeof draft;
+    return { ...rest, job_title: jobTitle, department };
+  }
+  answer(reply: Record<string, unknown>) {
+    this.reply = { choices: [], links: [], blocks: [], ...reply };
+  }
+  preview(notes: string[] = []) {
+    this.answer({
+      message: "Review this change. Nothing is saved until you confirm.",
+      blocks: [
+        {
+          kind: "staffing_change",
+          data: {
+            id,
+            version: this.version,
+            before: this.content,
+            after: proposed,
+            notes,
+          },
+        },
+      ],
+    });
+  }
+}
+
+const test = base.extend<{ world: World }>({
+  world: async ({ page, context, baseURL }, use) => {
+    const world = new World();
+    const api = createServer(async (req, res) => {
+      if (req.headers.authorization !== "Bearer demo")
+        return res.writeHead(401).end();
+      const send = (value: unknown) => res.end(JSON.stringify(value));
+      if (req.url === "/v1/me")
+        return send({
+          id: "synthetic",
+          display_name: "Nassim",
+          department: "Sales",
+          role: world.role,
+        });
+      if (req.url === "/v1/staffing-requests") return send([world.summary()]);
+      if (req.method === "GET") return send(world.record());
+      const write = await json(req);
+      world.writes.push(write);
+      if (world.role !== "manager") return res.writeHead(403).end();
+      if (write.version === world.version) {
+        world.version++;
+        world.content = write.content;
+        if (write.assisted) world.events++;
+      } else if (
+        JSON.stringify(write.content) !== JSON.stringify(world.content)
+      )
+        return res.writeHead(409).end();
+      if (world.loseResponse) {
+        world.loseResponse = false;
+        return res.destroy();
+      }
+      send(world.record());
+    });
+    const ai = createServer(async (req, res) => {
+      if (
+        req.url !== "/assistant/chat" ||
+        req.headers["x-doxa-service"] !== "test-only" ||
+        req.headers.authorization !== "Bearer demo"
+      )
+        return res.writeHead(403).end();
+      world.turns.push(await json(req));
+      if (world.status !== 200)
+        return res.writeHead(world.status).end("private");
+      res.end(JSON.stringify(world.reply));
+    });
+    try {
+      await once(api.listen(8080, "127.0.0.1"), "listening");
+      await once(ai.listen(8000, "127.0.0.1"), "listening");
+      await context.addCookies([
+        { name: "doxa-session", value: "demo", url: baseURL! },
+      ]);
+      await page.goto("/workspace");
+      await use(world);
+    } finally {
+      for (const server of [api, ai]) {
+        server.closeAllConnections();
+        server.close();
+      }
+    }
+  },
+});
+
+const click = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true }).click();
+const panel = (page: Page) =>
+  page.getByRole("dialog", { name: "Workspace assistant" });
+const card = (page: Page) =>
+  panel(page).getByRole("region", { name: "Change a staffing draft" });
+async function ask(page: Page, text: string) {
+  if (!(await panel(page).isVisible())) await click(page, "Assistant");
+  await page.getByLabel("Message the assistant").fill(text);
+  await click(page, "Send message");
+}
+const openDraft = (page: Page) =>
+  page
+    .getByRole("listitem")
+    .getByRole("button", { name: /Draft$/ })
+    .click();
+
+test("a manager confirms the exact change on the card and every view shows it", async ({
+  page,
+  world,
+}) => {
+  await openDraft(page);
+  await expect(page.getByLabel("Target date")).toHaveValue("2099-04-01");
+  world.preview();
+  await ask(page, "Move the date to 2 May 2099 and add one in Tlemcen");
+  await expect(card(page)).toContainText("Account Manager, your draft");
+  await expect(card(page)).toContainText(
+    "Nobody. Only you can see this draft.",
+  );
+  const changes = card(page).getByRole("list", { name: "Changes" });
+  await expect(changes.getByRole("listitem")).toHaveCount(2);
+  await expect(changes).toContainText("Before: April 1, 2099");
+  await expect(changes).toContainText("After: May 2, 2099");
+  await expect(changes).toContainText("Tlemcen: 1");
+  expect(world.writes).toHaveLength(0);
+
+  await click(page, "Confirm and save");
+  await expect(card(page)).toContainText("Change saved to your draft");
+  await expect(card(page).getByRole("button")).toHaveCount(0);
+  expect(world.writes).toEqual([
+    { version: 1, content: proposed, assisted: true },
+  ]);
+  expect(world.events).toBe(1);
+
+  // The open form shows the saved version, so its next save is not stale.
+  await expect(page.getByLabel("Target date")).toHaveValue("2099-05-02");
+  await expect(page.getByText("Draft saved", { exact: true })).toBeVisible();
+  await page.getByLabel("Job title").fill("Account Manager West");
+  await click(page, "Save draft");
+  await expect(page.getByText("Draft saved", { exact: true })).toBeVisible();
+  expect(world.writes[1]).toMatchObject({ version: 2, assisted: false });
+  expect(world.events).toBe(1);
+
+  // Only messages and the outcome go back, never the card's contents.
+  world.answer({ message: "It is a draft." });
+  await ask(page, "What is its status?");
+  await expect(panel(page)).toContainText("It is a draft.");
+  const sent = JSON.stringify(world.turns.at(-1));
+  expect(sent).toContain("Nothing is saved until you confirm. Change saved.");
+  expect(sent).not.toContain("Two new contracts");
+});
+
+test("dismissing a preview changes nothing", async ({ page, world }) => {
+  world.preview(["The evaluation grid still has a criterion for CRM."]);
+  await ask(page, "Move the date");
+  await expect(card(page)).toContainText("criterion for CRM");
+  await expect(card(page).getByRole("button", { name: /cancel/i })).toHaveCount(
+    0,
+  );
+  await click(page, "Dismiss preview");
+  await expect(card(page)).toContainText("Nothing was changed.");
+  expect(world.writes).toHaveLength(0);
+});
+
+test("losing the manager role blocks the confirmation", async ({
+  page,
+  world,
+}) => {
+  world.preview();
+  await ask(page, "Move the date");
+  await expect(card(page)).toBeVisible();
+  world.role = "recruiter";
+  await click(page, "Confirm and save");
+  await expect(panel(page).getByRole("alert")).toContainText(
+    "does not have access to this action",
+  );
+  expect(world.version).toBe(1);
+  expect(world.events).toBe(0);
+  await ask(page, "Move the date");
+  await expect(panel(page).getByRole("alert").last()).toContainText(
+    "does not have access to the assistant",
+  );
+  expect(world.turns).toHaveLength(1);
+});
+
+test("a stale preview saves nothing and offers a new one", async ({
+  page,
+  world,
+}) => {
+  world.preview();
+  await ask(page, "Move the date");
+  await expect(card(page)).toBeVisible();
+  world.version = 2;
+  world.content = { ...draft, department: "Finance" };
+  await click(page, "Confirm and save");
+  await expect(card(page)).toContainText("Nothing was saved from this card.");
+  expect(world.content).toMatchObject({ department: "Finance" });
+  expect(world.events).toBe(0);
+  world.preview();
+  await click(page, "Preview again");
+  await expect(card(page)).toHaveCount(2);
+  expect(world.turns[1].choice).toBe("change:" + id);
+  await card(page)
+    .last()
+    .getByRole("button", { name: "Confirm and save" })
+    .click();
+  await expect(card(page).last()).toContainText("Change saved");
+  expect(world.version).toBe(3);
+});
+
+test("repeating a confirmation after a lost response saves once", async ({
+  page,
+  world,
+}) => {
+  world.preview();
+  await ask(page, "Move the date");
+  world.loseResponse = true;
+  await click(page, "Confirm and save");
+  await expect(panel(page).getByRole("alert")).toContainText(
+    "Confirming again cannot save it twice.",
+  );
+  await click(page, "Confirm and save");
+  await expect(card(page)).toContainText("Change saved");
+  expect(world.writes).toHaveLength(2);
+  expect([world.version, world.events]).toEqual([2, 1]);
+});
+
+test("unsaved form edits block the confirmation and are never overwritten", async ({
+  page,
+  world,
+}) => {
+  await openDraft(page);
+  await page.getByLabel("Job title").fill("My unsaved title");
+  world.preview();
+  await ask(page, "Move the date");
+  await expect(card(page)).toContainText(
+    "You have unsaved edits to this draft",
+  );
+  await expect(
+    page.getByRole("button", { name: "Confirm and save" }),
+  ).toBeDisabled();
+  // A link to the same draft returns to the edits instead of reloading it.
+  world.answer({
+    message: "It is a draft.",
+    links: [{ label: "Open it", href: "/workspace?request=" + id }],
+  });
+  await ask(page, "Status?");
+  await page.getByRole("link", { name: "My requests" }).click();
+  await expect(page.getByLabel("Job title")).toHaveCount(0);
+  await panel(page).getByRole("link", { name: "Open it" }).click();
+  await expect(page.getByLabel("Job title")).toHaveValue("My unsaved title");
+  await page.getByLabel("Job title").fill("Account Manager");
+  await expect(
+    page.getByRole("button", { name: "Confirm and save" }),
+  ).toBeEnabled();
+});
+
+test("choices are offered once and enter the history without their label", async ({
+  page,
+  world,
+}) => {
+  world.answer({
+    message: "2 requests match. Which one do you mean?",
+    choices: [
+      {
+        label: "Account Manager",
+        detail: "Sales · 10:00",
+        value: "status:" + id,
+      },
+      {
+        label: "Account Manager",
+        detail: "Sales · 10:05",
+        value: "status:" + other,
+      },
+    ],
+  });
+  await ask(page, "Status of the account manager request");
+  await expect(
+    panel(page).getByRole("button", { name: /10:05/ }),
+  ).toBeEnabled();
+  world.answer({ message: "It is a draft." });
+  await panel(page).getByRole("button", { name: /10:05/ }).click();
+  await expect(panel(page)).toContainText("It is a draft.");
+  await expect(
+    panel(page).getByRole("button", { name: /10:05/ }),
+  ).toBeDisabled();
+  expect(world.turns[1].choice).toBe("status:" + other);
+  expect(JSON.stringify(world.turns[1])).not.toContain("10:05");
+});
+
+test("a failed answer keeps the message, and only one assistant is open", async ({
+  page,
+  world,
+}) => {
+  world.status = 503;
+  await ask(page, "Status of my requests");
+  await expect(panel(page).getByRole("alert")).toContainText("unavailable");
+  await expect(page.getByLabel("Message the assistant")).toHaveValue(
+    "Status of my requests",
+  );
+  await expect(page.getByText("private")).toHaveCount(0);
+
+  await openDraft(page);
+  await click(page, "Ask Doxa");
+  await expect(panel(page)).toBeHidden();
+  const guide = page.getByRole("dialog", { name: "Doxa assistant" });
+  await expect(guide).toBeVisible();
+  await click(page, "Assistant");
+  await expect(guide).toBeHidden();
+  await click(page, "Close assistant");
+  await expect(guide).toBeVisible();
+});
+
+test("other roles have no assistant", async ({ page, world }) => {
+  for (const role of ["recruiter", "coordinator", "assessor", "candidate"]) {
+    world.role = role;
+    await page.reload();
+    await expect(page.getByText("Nassim")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Assistant" })).toHaveCount(
+      0,
+    );
+  }
+});

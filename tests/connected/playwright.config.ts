@@ -14,6 +14,7 @@ export default defineConfig({
       DEMO_MODE: "true",
       DEMO_PASSWORD: "synthetic",
       DOXA_GUIDE_TOKEN: "test-only",
+      DOXA_ASSISTANT_TOKEN: "test-only",
     },
   },
 });
