@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 
 from assistant.route import router as assistant_router
+from evidence.route import router as evidence_router
 from guide import router
 
 app = FastAPI(title="Doxa Hire AI")
@@ -13,3 +14,4 @@ def health() -> dict[str, str]:
 
 app.include_router(router)
 app.include_router(assistant_router)
+app.include_router(evidence_router)

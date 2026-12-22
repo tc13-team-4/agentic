@@ -54,17 +54,37 @@ A manager can also describe a new hiring need, such as “We need two backend de
 
 Status works without Qwen. With Qwen configured, the typed messages are sent to it, so use synthetic data only. Conversations stay in the browser tab. Skills are registered in `services/ai/assistant/registry.py` and their cards in `apps/web/app/workspace/assistant/blocks.tsx`. The launcher creates `DOXA_ASSISTANT_TOKEN` for web and FastAPI in demo mode.
 
+## CV evidence search
+
+On a campaign's applications page, HR and the campaign's recruiter can ask a question in English or French, such as “Which CVs mention Power BI and banking?”, about the whole campaign or the open application. Assessors can search only applications assigned to them now. Axum applies these rules in SQL before any passage is ranked. Results show:
+
+- exact counts per keyword over every CV the user can open
+- cited passages grouped as work experience, training, separate projects and declared skills
+- per CV, whether the keywords appear together, only in separate passages, or only partly
+
+Each citation opens the PDF at its page in the viewer, with a marker that shows the highlighted area and the passage. Axum checks access again for every opened citation.
+
+Build or refresh the index after an import:
+
+```sh
+DATABASE_URL=... cargo run --manifest-path services/api/Cargo.toml -- index --python services/ai/.venv/Scripts/python.exe --embedder bge-m3
+```
+
+The Python worker extracts sections, pages and line boxes with PyMuPDF. It removes names, contacts and identity lines, then embeds the passages with BGE-M3 from the local Hugging Face cache (`HF_HUB_OFFLINE=1`; it needs `torch` and `transformers` in that environment, which `uv sync` does not install). It withholds any passage whose redaction it cannot verify. A new run skips CVs whose checksum and pipeline are unchanged. A change to the redaction rules rebuilds every CV. Passages and embeddings stay in the database. pgvector is used where it is installed, as in Supabase and CI. Elsewhere the same search falls back to an SQL cosine. `--embedder hash-1` is a small deterministic stand-in for tests.
+
+FastAPI embeds the question with `DOXA_EMBEDDER` (`hash-1` by default, `bge-m3` to match a real index, `off` for keywords only). If FastAPI is down, the page falls back to Axum's keyword search. With Qwen configured, FastAPI sends Qwen the question and at most six cited excerpts. These are redacted, already authorized, and carry no names, IDs or file data. Qwen returns a short summary with citations, and counts never come from the model. **To switch this off, set `DOXA_EVIDENCE_SUMMARY=off` for FastAPI.** Without Qwen, search still returns cited passages and says that the summary is unavailable.
+
 ## Theme
 
 The app follows the system theme until someone picks Light or Dark from the theme menu. The browser remembers the choice. Use the tokens in [theme.css](apps/web/app/theme.css) for new UI, with `--on-accent` for text on `--accent`. `tests/connected/theme.spec.ts` checks both themes against WCAG AA.
 
 ## Services
 
-| Service | Run independently from the repository root | Check |
-|---|---|---|
-| Next.js | `pnpm --filter @doxa/web dev` | [Sign in](http://localhost:3000) |
-| Axum | `cargo run --manifest-path services/api/Cargo.toml` | [Database health](http://127.0.0.1:8080/health) · [OpenAPI](http://127.0.0.1:8080/openapi.json) |
-| FastAPI | `uv run --directory services/ai uvicorn main:app --port 8000` | [Health](http://127.0.0.1:8000/health) |
+| Service | Run independently from the repository root                    | Check                                                                                           |
+| ------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Next.js | `pnpm --filter @doxa/web dev`                                 | [Sign in](http://localhost:3000)                                                                |
+| Axum    | `cargo run --manifest-path services/api/Cargo.toml`           | [Database health](http://127.0.0.1:8080/health) · [OpenAPI](http://127.0.0.1:8080/openapi.json) |
+| FastAPI | `uv run --directory services/ai uvicorn main:app --port 8000` | [Health](http://127.0.0.1:8000/health)                                                          |
 
 For independent starts, export `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` for web and API. Pass `DATABASE_URL` only to Axum and demo settings only to web. The root command handles this separation. FastAPI needs no credentials. To use the assistant with independent starts, give web and FastAPI the same `DOXA_ASSISTANT_TOKEN`. Next.js calls Axum on loopback. Axum asks Supabase Auth to validate the bearer token and resolves the role from PostgreSQL on every identity read.
 

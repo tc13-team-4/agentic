@@ -12,6 +12,8 @@ import {
   UnavailableApplication,
   shownDocument,
 } from "./application-panel";
+import { EvidenceSearch } from "./evidence";
+import { readCitation } from "./evidence-search";
 import { problems, received, stage } from "./labels";
 import { href, pageOf, pageSize, parseState, type ReviewState } from "./state";
 
@@ -93,6 +95,7 @@ export default async function CampaignApplicationsPage({
       ? to({ open: target, doc: undefined, page: pageOf(position) })
       : undefined;
   const open = !!state.open;
+  const citation = state.cite ? await readCitation(state.cite) : null;
   return (
     <Frame>
       <Back />
@@ -109,6 +112,12 @@ export default async function CampaignApplicationsPage({
         </div>
       ) : (
         <>
+          <EvidenceSearch
+            campaign={id}
+            state={state}
+            to={to}
+            application={state.open}
+          />
           <form
             key={to()}
             className="audit-filters campaign-filters"
@@ -287,6 +296,7 @@ export default async function CampaignApplicationsPage({
                   next={step(selected.next, selected.position + 1)}
                   close={close}
                   select={(doc) => to({ doc })}
+                  citation={citation}
                 />
               ) : (
                 <UnavailableApplication close={close} />

@@ -9,6 +9,12 @@ export type ReviewState = {
   page?: number;
   open?: string;
   doc?: string;
+  /** A question for CV evidence, its exact keywords and its scope. */
+  ask?: string;
+  kw?: string;
+  in?: "campaign" | "application";
+  /** A cited passage, shown over the open document. */
+  cite?: string;
 };
 
 export const pageSize = 25;
@@ -43,6 +49,13 @@ export function parseState(
     page: positive(one(params.page)),
     open: open && uuid.test(open) ? open : undefined,
     doc: doc && uuid.test(doc) ? doc : undefined,
+    ask: one(params.ask)?.slice(0, 500),
+    kw: one(params.kw)?.slice(0, 200),
+    in: among(["campaign", "application"] as const, one(params.in)),
+    cite:
+      one(params.cite) && uuid.test(one(params.cite)!)
+        ? one(params.cite)
+        : undefined,
   };
 }
 
