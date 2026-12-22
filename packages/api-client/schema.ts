@@ -357,7 +357,7 @@ export interface paths {
          *     an application that is not forwarded, or already has an interview for this
          *     skill, gets 409. Coordinators only.
          */
-        post: operations["propose"];
+        post: operations["propose_interviews"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2773,7 +2773,7 @@ export interface operations {
             };
         };
     };
-    propose: {
+    propose_interviews: {
         parameters: {
             query?: never;
             header?: never;

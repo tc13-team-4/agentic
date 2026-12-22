@@ -891,7 +891,7 @@ struct Planned {
 /// sent and nobody else sees it until the coordinator confirms. All or nothing:
 /// an application that is not forwarded, or already has an interview for this
 /// skill, gets 409. Coordinators only.
-#[utoipa::path(post, path = "/v1/campaigns/{id}/interviews", params(("id" = Uuid, Path)), request_body = InvitationInput, responses((status = 200, body = [Interview]), (status = 400), (status = 401), (status = 403), (status = 404), (status = 409), (status = 422), (status = 503)))]
+#[utoipa::path(post, path = "/v1/campaigns/{id}/interviews", operation_id = "propose_interviews", params(("id" = Uuid, Path)), request_body = InvitationInput, responses((status = 200, body = [Interview]), (status = 400), (status = 401), (status = 403), (status = 404), (status = 409), (status = 422), (status = 503)))]
 pub(crate) async fn propose(
     State(state): State<AppState>,
     headers: HeaderMap,
