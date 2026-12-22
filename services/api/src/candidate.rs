@@ -21,7 +21,10 @@
 //! `confirmation`, and the outcome by the last one. Record such an event in the
 //! same transaction that changes the status. Its reason, actor, label and any
 //! score or note are never read here, so they can never reach a candidate.
-use crate::{AppState, Identity, Role};
+use crate::{
+    AppState, Identity, Role,
+    interviews::appointments::{self, CandidateInterview},
+};
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -121,6 +124,8 @@ pub(crate) struct CandidateApplication {
     /// Received, under review and outcome, in order.
     timeline: Vec<Step>,
     documents: Vec<CandidateDocument>,
+    /// One per skill, once the coordinator has sent the invitation.
+    interviews: Vec<CandidateInterview>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -136,7 +141,11 @@ struct Row {
 }
 
 impl Row {
-    fn view(self, documents: Vec<CandidateDocument>) -> CandidateApplication {
+    fn view(
+        self,
+        documents: Vec<CandidateDocument>,
+        interviews: Vec<CandidateInterview>,
+    ) -> CandidateApplication {
         let (current, outcome) = stage(&self.status);
         let step = |stage: Stage, at: Option<DateTime<Utc>>| {
             let state = if stage < current || current == Stage::Outcome {
@@ -151,7 +160,11 @@ impl Row {
         };
         CandidateApplication {
             id: self.id,
-            next_step: next_step(current, outcome).into(),
+            next_step: (current == Stage::UnderReview)
+                .then(|| appointments::next_step(&interviews))
+                .flatten()
+                .unwrap_or_else(|| next_step(current, outcome))
+                .into(),
             timeline: vec![
                 step(Stage::Received, Some(self.received_at)),
                 step(Stage::UnderReview, self.reviewed_at),
@@ -166,6 +179,7 @@ impl Row {
                 location: self.location,
             },
             documents,
+            interviews,
         }
     }
 }
@@ -221,6 +235,8 @@ async fn applications(
     .fetch_all(&state.db)
     .await
     .map_err(unavailable)?;
+    let mut db = state.db.acquire().await.map_err(unavailable)?;
+    let mut interviews = appointments::of_candidate(&mut db, owner, only, None).await?;
     Ok(rows
         .into_iter()
         .map(|row| {
@@ -228,7 +244,11 @@ async fn applications(
                 .drain(..)
                 .partition(|d| d.application_id == row.id);
             documents = rest;
-            row.view(own)
+            let (planned, rest) = interviews
+                .drain(..)
+                .partition(|i| i.application_id == row.id);
+            interviews = rest;
+            row.view(own, planned)
         })
         .collect())
 }
@@ -310,17 +330,17 @@ mod tests {
         let pairs = |v: &[(&str, bool)]| -> Vec<(String, bool)> {
             v.iter().map(|(s, d)| (s.to_string(), *d)).collect()
         };
-        let received = row("received").view(vec![]);
+        let received = row("received").view(vec![], vec![]);
         assert_eq!(
             states(&received),
             pairs(&[("current", true), ("upcoming", false), ("upcoming", false)])
         );
-        let review = row("shortlisted").view(vec![]);
+        let review = row("shortlisted").view(vec![], vec![]);
         assert_eq!(
             states(&review),
             pairs(&[("done", true), ("current", true), ("upcoming", false)])
         );
-        let closed = row("rejected").view(vec![]);
+        let closed = row("rejected").view(vec![], vec![]);
         assert_eq!(
             states(&closed),
             pairs(&[("done", true), ("done", true), ("done", true)])

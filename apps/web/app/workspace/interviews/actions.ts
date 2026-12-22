@@ -84,6 +84,63 @@ export async function discardInterview(id: string) {
   );
 }
 
+/** Offers new times for a confirmed interview, in place of the open offers. */
+export async function offerTimes(interview: string, slots: string[]) {
+  return send(
+    [interview],
+    {
+      403: "Only coordinators offer times.",
+      404: "This interview is no longer available.",
+      409: "The assessor or the candidate is busy at one of these times, or this request was already answered. Choose other times or refresh the schedule.",
+      422: "Offer one to ten different times in the next 180 days.",
+    },
+    ({ api, headers }) =>
+      api.POST("/v1/interviews/{id}/offers", {
+        headers,
+        params: { path: { id: interview } },
+        body: { slots },
+      }),
+  );
+}
+
+const candidate = {
+  403: "Only the candidate can answer this invitation.",
+  404: "This interview is no longer available.",
+};
+
+export async function chooseTime(interview: string, starts_at: string) {
+  return send(
+    [interview],
+    {
+      ...candidate,
+      409: "This time is no longer available. Choose another one or ask for a different time.",
+    },
+    ({ api, headers }) =>
+      api.POST("/v1/interviews/{id}/appointment", {
+        headers,
+        params: { path: { id: interview } },
+        body: { starts_at },
+      }),
+  );
+}
+
+export async function requestTime(interview: string, message: string) {
+  return send(
+    [interview],
+    {
+      ...candidate,
+      409: "You already asked for another time, or this interview has started.",
+      422: "Write up to 500 characters.",
+    },
+    ({ api, headers }) =>
+      api.POST("/v1/interviews/{id}/time-requests", {
+        headers,
+        params: { path: { id: interview } },
+        body: { message },
+      }),
+  );
+}
+
 export async function saveExpertise(input: ExpertiseInput) {
   return send(
     [],
