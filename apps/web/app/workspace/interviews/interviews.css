@@ -228,4 +228,12 @@
   .plan-review td:has(button) {
     padding-top: 6px;
   }
+  .action-card .campaign-table {
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+  }
+  .action-card .plan-review tr {
+    padding-inline: 0;
+  }
 }
