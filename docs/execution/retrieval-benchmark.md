@@ -8,8 +8,8 @@ index, the filters read from the question and the search.
 
 | Search | Precision | Recall | Citation errors | Unsupported claims | Missed CVs | Median | 95th percentile |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| keywords only | 97% | 92% | 0 of 88 | 1 of 17 | 10 | 36 ms | 48 ms |
-| hash-1 | 94% | 92% | 0 of 90 | 1 of 17 | 10 | 34 ms | 47 ms |
+| keywords only | 99% | 94% | 0 of 87 | 0 of 20 | 6 | 38 ms | 61 ms |
+| bge-m3 | 78% | 98% | 0 of 114 | 0 of 20 | 6 | 303 ms | 526 ms |
 
 “Keywords only” is the search without an embedder.
 
@@ -27,54 +27,56 @@ index, the filters read from the question and the search.
 - Another campaign's recruiter: refused with 404, nothing returned.
 - A department manager: refused with 403, nothing returned.
 
-## By type of question, hash-1
+## By type of question, bge-m3
 
 | Type | Cases | Precision | Recall | Unsupported claims | Missed CVs |
 | --- | --- | --- | --- | --- | --- |
-| combined use | 6 | 100% | 94% | 0 | 1 |
-| separate projects | 3 | 100% | 100% | 0 | 0 |
-| training only | 4 | 86% | 100% | 1 | 1 |
-| no evidence | 4 | 0% | none labeled | 0 | 0 |
-| one topic | 3 | 100% | 100% | 0 | 1 |
-| other language | 6 | 67% | 64% | 0 | 7 |
+| combined use | 6 | 86% | 97% | 0 | 1 |
+| separate projects | 3 | 74% | 100% | 0 | 0 |
+| training only | 4 | 46% | 100% | 0 | 0 |
+| no evidence | 4 | none cited | none labeled | 0 | 0 |
+| one topic | 3 | 100% | 100% | 0 | 0 |
+| other language | 6 | 77% | 100% | 0 | 5 |
 
-## By question, hash-1
+## By question, bge-m3
 
 | Case | Question | Relevant citations | Labels found | Unsupported claims | Missed CVs |
 | --- | --- | --- | --- | --- | --- |
-| combined-en | Which CVs mention Power BI and banking? Show whether Power BI was used on the banking project. | 12/12 | 14/16 | none | none |
-| combined-fr | Qui a utilisé Power BI dans le même projet que la banque ? | 12/12 | 14/16 | none | none |
+| combined-en | Which CVs mention Power BI and banking? Show whether Power BI was used on the banking project. | 12/12 | 15/16 | none | none |
+| combined-fr | Qui a utilisé Power BI dans le même projet que la banque ? | 12/12 | 15/16 | none | none |
 | python-banking-work-en | Who has professional Python work in banking? | 6/6 | 8/8 | none | none |
-| python-banking-work-fr | Expérience professionnelle de Python en banque, hors formation et projets personnels | 6/6 | 8/8 | none | none |
-| sql-telecom-en | SQL used in telecom | 6/6 | 7/7 | none | none |
+| python-banking-work-fr | Expérience professionnelle de Python en banque, hors formation et projets personnels | 6/8 | 8/8 | none | none |
+| sql-telecom-en | SQL used in telecom | 6/12 | 7/7 | none | none |
 | python-insurance-undated-en | Who used Python in insurance? | 7/7 | 7/7 | none | CV-9612 |
-| java-banking-separate-en | Java used in banking | 10/10 | 12/12 | none | none |
-| excel-fraud-separate-fr | Excel utilisé dans un projet sur la fraude | 8/8 | 8/8 | none | none |
-| kafka-games-separate-en | Was Kafka used on the games project? | 2/2 | 2/2 | none | none |
-| python-training-en | Who followed a Python course? | 1/1 | 1/1 | none | CV-9606 |
+| java-banking-separate-en | Java used in banking | 10/12 | 12/12 | none | none |
+| excel-fraud-separate-fr | Excel utilisé dans un projet sur la fraude | 8/12 | 8/8 | none | none |
+| kafka-games-separate-en | Was Kafka used on the games project? | 2/3 | 2/2 | none | none |
+| python-training-en | Who followed a Python course? | 1/1 | 1/1 | none | none |
 | power-bi-certification-fr | Qui a une certification Power BI ? | 1/1 | 1/1 | none | none |
-| power-bi-at-work-en | Who used Power BI at work, not only in training? | 2/3 | 2/2 | CV-9611 | none |
-| python-at-work-fr | Expérience professionnelle avec Python | 2/2 | 2/2 | none | none |
-| kubernetes-en | Which candidates know Kubernetes? | 0/1 | 0/0 | none | none |
+| power-bi-at-work-en | Who used Power BI at work, not only in training? | 2/2 | 2/2 | none | none |
+| python-at-work-fr | Expérience professionnelle avec Python | 2/9 | 2/2 | none | none |
+| kubernetes-en | Which candidates know Kubernetes? | 0/0 | 0/0 | none | none |
 | comptabilite-fr | Quels candidats ont travaillé en comptabilité ? | 0/0 | 0/0 | none | none |
 | nursing-en | Who is a qualified nurse? | 0/0 | 0/0 | none | none |
 | sap-fr | Quels CV mentionnent SAP ? | 0/0 | 0/0 | none | none |
 | tableau-en | Which CVs mention Tableau? | 2/2 | 2/2 | none | none |
 | spark-en | Who has worked with Spark? | 1/1 | 1/1 | none | none |
-| salesforce-fr | Qui connaît Salesforce ? | 1/1 | 1/1 | none | CV-9609 |
+| salesforce-fr | Qui connaît Salesforce ? | 1/1 | 1/1 | none | none |
 | health-cross-en | Who has worked in health? | 2/2 | 4/4 | none | none |
-| machine-learning-cross-en | Which CVs mention machine learning? | 0/0 | 0/1 | none | CV-9613 |
-| payroll-cross-en | Who has prepared payroll? | 1/2 | 2/4 | none | CV-9607, CV-9608 |
+| machine-learning-cross-en | Which CVs mention machine learning? | 1/1 | 1/1 | none | none |
+| payroll-cross-en | Who has prepared payroll? | 2/4 | 4/4 | none | CV-9607 |
 | customer-service-cross-fr | Qui a travaillé au service client ? | 3/4 | 3/3 | none | CV-9606, CV-9608 |
-| recruitment-cross-en | Who has recruitment experience? | 0/0 | 0/1 | none | CV-9607 |
-| transport-cross-fr | Qui a planifié des livraisons ? | 0/1 | 0/1 | none | CV-9614 |
+| recruitment-cross-en | Who has recruitment experience? | 1/1 | 1/1 | none | CV-9607 |
+| transport-cross-fr | Qui a planifié des livraisons ? | 1/1 | 1/1 | none | CV-9614 |
 
 ## Limits
 
-- **Search by meaning was not measured.** `hash-1` is a stand-in that matches shared words only. Run the benchmark with BGE-M3 to measure it.
+- BGE-M3 ran locally, so these numbers include search by meaning.
 - The CVs are short, clean and written for this test. Scans, columns and tables are
   not covered. Results on real CVs can be lower.
 - One person's reading set the labels, in `services/ai/benchmark/cases.toml`.
+- The rules that read a question and the BGE-M3 similarity floor were set with
+  these questions, so other questions can do worse.
 - A search shows at most 12 passages and 3 per CV, which caps recall on broad
   questions.
 - Summaries written by Qwen were not measured.

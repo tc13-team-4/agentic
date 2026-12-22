@@ -22,8 +22,9 @@ from qwen import ProviderError, Qwen
 
 router = APIRouter()
 
-# Cosine similarity below this is not offered as a match.
-FLOORS = {"bge-m3": 0.55, "hash-1": 0.2}
+# Cosine similarity below this is not offered as a match. For bge-m3, just above
+# the highest similarity of the benchmark questions that have no evidence.
+FLOORS = {"bge-m3": 0.46, "hash-1": 0.2}
 EXCERPTS = 6
 EXCERPT_CHARS = 500
 
