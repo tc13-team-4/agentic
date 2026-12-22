@@ -570,50 +570,7 @@ export default function ManagerNewRequestPage() {
                 <div className="flex flex-col gap-2">
                   {draft.vacancies.map((v) => {
                     const vErr = errors.vacancyErrors[v.id];
-                    async function handleSubmitToHr() {
-    if (!isManager) {
-      setDeniedBanner(
-        "Access denied: Only Hiring Manager can submit a staffing request."
-      );
-      return;
-    }
-    setSubmitting(true);
-    setDeniedBanner(null);
-    try {
-      if (state.session?.accessToken) {
-        await doxaApi.createManagerRequest(state.session.accessToken, {
-          job_title: draft.title.trim(),
-          job_responsibility: draft.responsibilities.trim(),
-          required_skills: day1Skills.map((s) => s.label),
-          number_of_positions: totalHeadcount,
-          additional_info: `Locations: ${byLocation
-            .map((b) => `${b.location} x${b.count}`)
-            .join(", ")} | Learnable: ${learnableSkills
-            .map((s) => s.label)
-            .join(", ")}`,
-        });
-        await syncManagerRequests();
-      }
-      appendAuditEvent({
-        date: "Today",
-        actor: state.session?.name || "Nassim (Hiring Manager)",
-        version: "Pre-profile",
-        summary: `Submitted staffing request: ${draft.title} (${totalHeadcount})`,
-        detail: `Locations: ${byLocation
-          .map((b) => `${b.location} ×${b.count}`)
-          .join(", ")}`,
-      });
-      router.push("/manager/requests");
-    } catch (err) {
-      setDeniedBanner(
-        err instanceof Error ? err.message : "Failed to submit staffing request."
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return (
+                    return (
                       <div
                         key={v.id}
                         className="rounded-[10px] border border-[#F1E4E7] bg-[#F1E4E7]/35 p-2.5"
