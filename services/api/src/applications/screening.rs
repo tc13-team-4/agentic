@@ -226,6 +226,7 @@ struct Locked {
     campaign_id: Uuid,
     current: i32,
     source_id: Option<String>,
+    closed: bool,
     /// The latest decision's event, or the import's.
     previous_event: i64,
 }
@@ -255,7 +256,8 @@ pub(crate) async fn decide(
     // The row lock makes a simultaneous decision wait, then see the new version.
     let locked: Locked = sqlx::query_as(&format!(
         "select p.status, p.screening_version, p.campaign_id, c.profile_version as current,
-            p.source_id, coalesce((select d.event_id from doxa.screening_decisions d
+            p.source_id, c.closed_at is not null as closed,
+            coalesce((select d.event_id from doxa.screening_decisions d
               where d.application_id = p.id order by d.sequence desc limit 1),
               p.event_id) as previous_event
         {OWNED}
@@ -269,7 +271,9 @@ pub(crate) async fn decide(
     .map_err(unavailable)?
     .ok_or(StatusCode::NOT_FOUND)?;
     let status = input.outcome.status();
+    // A closed campaign takes no decision (see closure.rs).
     if locked.screening_version != input.version
+        || locked.closed
         || matches!(locked.status, ApplicationStatus::Forwarded)
         || locked.status == status
     {

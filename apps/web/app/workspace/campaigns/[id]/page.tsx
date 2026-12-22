@@ -6,6 +6,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auditApi, read } from "../../audit/api";
 import { Frame } from "../../audit/frame";
+import { CampaignState } from "../closure";
 import { CampaignFailure } from "../failure";
 import { InquiryCell } from "../inquiry";
 import { ForwardBar, Screening } from "../screening";
@@ -116,7 +117,8 @@ export default async function CampaignApplicationsPage({
       : null;
   const inquiries = asking && "data" in asking ? asking.data : null;
   const me = await identity();
-  const recruiter = typeof me === "object" && me?.role === "recruiter";
+  const recruiter =
+    typeof me === "object" && me?.role === "recruiter" && !campaign.closed_at;
   const pages = Math.max(1, Math.ceil(total / data.size));
   const filtered =
     state.q !== undefined ||
@@ -155,6 +157,11 @@ export default async function CampaignApplicationsPage({
       <p className="campaign-meta">
         {campaign.reference} · Current profile V{campaign.profile_version} ·{" "}
         {campaign.applications} applications · {campaign.incomplete} incomplete
+        <CampaignState closedAt={campaign.closed_at} />
+        {" · "}
+        <Link className="audit-link" href={path + "/closure"}>
+          {campaign.closed_at ? "Closure record" : "Close without finalists"}
+        </Link>
       </p>
       {!campaign.applications ? (
         <div role="status">

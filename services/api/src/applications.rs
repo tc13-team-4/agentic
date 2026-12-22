@@ -51,6 +51,8 @@ pub(crate) struct CampaignSummary {
     profile_version: i32,
     applications: i64,
     incomplete: i64,
+    /// Set once the campaign closed. A closed campaign is not active.
+    closed_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -141,7 +143,7 @@ async fn summaries(
     campaign: Option<Uuid>,
 ) -> Result<Vec<CampaignSummary>, StatusCode> {
     sqlx::query_as(&format!(
-        "select c.id, c.reference, c.title, c.profile_version,
+        "select c.id, c.reference, c.title, c.profile_version, c.closed_at,
             (select count(*) from doxa.applications p where p.campaign_id = c.id) as applications,
             (select count(*) from doxa.applications p where p.campaign_id = c.id
               and {INCOMPLETE}) as incomplete
@@ -156,7 +158,7 @@ async fn summaries(
     .map_err(unavailable)
 }
 
-/// Active campaigns whose applications the caller can open.
+/// Active and closed campaigns whose applications the caller can open.
 #[utoipa::path(get, path = "/v1/campaigns", responses((status = 200, body = [CampaignSummary]), (status = 401), (status = 403), (status = 503)))]
 pub(crate) async fn list_campaigns(
     State(state): State<AppState>,
