@@ -459,3 +459,6 @@ async fn documents_open_only_for_their_campaign_readers_and_active_assignments()
 
 #[path = "candidate_tests.rs"]
 mod candidate;
+
+#[path = "closure_tests.rs"]
+mod closure;

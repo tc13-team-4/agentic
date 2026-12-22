@@ -105,6 +105,7 @@ function Task({
   since,
   reminder,
   inquiry,
+  campaign,
 }: components["schemas"]["InboxItem"]) {
   const { label, note, destination } = {
     clarify: {
@@ -146,10 +147,22 @@ function Task({
       note: "The recruiter asks about one application",
       destination: "inquiry",
     },
+    no_hire: {
+      label: "Approve no-hire",
+      note: `Proposal V${revision} · Close without finalists`,
+      destination: "closure",
+    },
+    close: {
+      label: "Record closure",
+      note: `Proposal V${revision} · Approved by HR and the manager`,
+      destination: "closure",
+    },
   }[action];
   const href = inquiry
     ? `/workspace/campaigns/inquiries/${inquiry}`
-    : `/workspace?${destination}=${request_id}`;
+    : campaign
+      ? `/workspace/campaigns/${campaign}/closure`
+      : `/workspace?${destination}=${request_id}`;
 
   return (
     <li>

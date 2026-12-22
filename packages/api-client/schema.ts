@@ -174,7 +174,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Active campaigns whose applications the caller can open. */
+        /** Active and closed campaigns whose applications the caller can open. */
         get: operations["list_campaigns"];
         put?: never;
         post?: never;
@@ -211,6 +211,72 @@ export interface paths {
         /** One page of the campaign's applications. */
         get: operations["browse_applications"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/campaigns/{id}/closure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where closing the campaign without finalists stands. HR, the request's
+         *     manager and the campaign's recruiter.
+         */
+        get: operations["read_closure"];
+        put?: never;
+        /**
+         * Records the closure of a jointly approved no-hire. HR only, with both
+         *     approvals on the latest version and screening still closable. The campaign
+         *     is then closed for good.
+         */
+        post: operations["close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/campaigns/{id}/closure/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approves the latest proposal version for the caller's side: HR, or the
+         *     request's manager. Each side approves a version once.
+         */
+        post: operations["approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/campaigns/{id}/closure/proposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Proposes closing every unfilled vacancy without a hire, or changes the
+         *     proposal. Each change is a new version, and approvals of the previous one
+         *     are voided. HR or the request's manager, from the version they saw.
+         */
+        put: operations["propose"];
         post?: never;
         delete?: never;
         options?: never;
@@ -276,28 +342,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/campaigns/{id}/interviews": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Proposes one interview per selected application for one skill. Nothing is
-         *     sent and nobody else sees it until the coordinator confirms. All or nothing:
-         *     an application that is not forwarded, or already has an interview for this
-         *     skill, gets 409. Coordinators only.
-         */
-        post: operations["propose"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/inbox": {
         parameters: {
             query?: never;
@@ -354,69 +398,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/interviews/confirmation": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Sends the selected invitations, all or nothing. Each is confirmed once: an
-         *     interview already confirmed, an assessor no longer covering the skill or a
-         *     slot that has started gets 409. Each confirmation gives its assessor access
-         *     to that application's documents until three days after the last slot, and
-         *     records `interview.confirmed` on the application. Coordinators only.
-         */
-        post: operations["confirm"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/interviews/schedule": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Unscheduled skills of forwarded applications, interviews to confirm, this
-         *     week's confirmed interviews and evaluations still outstanding. Coordinators only.
-         */
-        get: operations["schedule"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/interviews/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Discards a proposal so it can be planned again. A confirmed interview gets
-         *     409. Coordinators only.
-         */
-        delete: operations["discard"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/me": {
         parameters: {
             query?: never;
@@ -459,47 +440,6 @@ export interface paths {
         };
         /** One of the caller's own applications. Any other ID is 404 with no body. */
         get: operations["my_application"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/me/expertise": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The caller's skills and weekly availability. Assessors only. */
-        get: operations["read_expertise"];
-        /**
-         * Replaces the caller's skills and availability. Planned interviews keep their
-         *     assessor. Later proposals and confirmations check the new skills.
-         */
-        put: operations["save_expertise"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/me/interviews": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The caller's confirmed interviews, earliest first. Assessors only. Proposals
-         *     and other assessors' interviews are never listed.
-         */
-        get: operations["my_interviews"];
         put?: never;
         post?: never;
         delete?: never;
@@ -702,39 +642,8 @@ export interface components {
         };
         /** @enum {string} */
         ApplicationStatus: "received" | "deferred" | "shortlisted" | "rejected" | "forwarded";
-        AssessorOption: {
-            availability: components["schemas"]["WeeklyHours"][];
-            /** Format: uuid */
-            id: string;
-            name: string;
-            skills: components["schemas"]["AssessorSkill"][];
-            /**
-             * Format: int64
-             * @description Proposed or confirmed interviews with a slot that has not ended.
-             */
-            upcoming: number;
-        };
-        AssessorSkill: {
-            key: string;
-            skill: string;
-        };
-        AssignedDocument: {
-            /** @description A file is stored and can be opened. */
-            available: boolean;
-            /** Format: uuid */
-            id: string;
-            kind: components["schemas"]["DocumentKind"];
-            name: string;
-        };
-        Assignment: {
-            /** @description The assessor can open the documents now. */
-            active: boolean;
-            /** @description The rubric criteria for this skill, from the interview's profile version. */
-            criteria: components["schemas"]["RubricCriterion"][];
-            /** @description Listed only while the assignment is active. */
-            documents: components["schemas"]["AssignedDocument"][];
-            interview: components["schemas"]["Interview"];
-        };
+        /** @enum {string} */
+        Approver: "hr" | "manager";
         AuditActor: {
             /** Format: uuid */
             id: string;
@@ -838,6 +747,25 @@ export interface components {
             applications: components["schemas"]["Application"][];
             campaign: components["schemas"]["CampaignSummary"];
         };
+        /**
+         * @description Where closing without finalists stands. The recruiter sees the summary and
+         *     the closure, never the proposal or its reason.
+         */
+        CampaignClosure: {
+            campaign: components["schemas"]["ClosureCampaign"];
+            /** @description The caller's role has not approved the latest version yet. */
+            can_approve: boolean;
+            can_close: boolean;
+            can_propose: boolean;
+            closure?: null | components["schemas"]["ClosureRecord"];
+            proposal?: null | components["schemas"]["NoHireProposal"];
+            summary: components["schemas"]["ScreeningSummary"];
+            /**
+             * Format: int32
+             * @description Vacancies of the approved request.
+             */
+            vacancies: number;
+        };
         /** @description The questions on a campaign's applications, oldest first. */
         CampaignInquiries: {
             /** @description The caller is the campaign's recruiter and can ask a question. */
@@ -847,6 +775,11 @@ export interface components {
         CampaignSummary: {
             /** Format: int64 */
             applications: number;
+            /**
+             * Format: date-time
+             * @description Set once the campaign closed. A closed campaign is not active.
+             */
+            closed_at?: string | null;
             /** Format: uuid */
             id: string;
             /** Format: int64 */
@@ -882,9 +815,28 @@ export interface components {
         };
         /** @enum {string} */
         Channel: "Internal" | "Job boards" | "Professional networks" | "Specialized recruitment firm";
-        ConfirmationInput: {
-            /** @description One proposal, or up to 50 confirmed together. */
-            interviews: string[];
+        ClosureCampaign: {
+            /**
+             * Format: date-time
+             * @description Set once the campaign is closed. It never reopens.
+             */
+            closed_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            profile_version: number;
+            reference: string;
+            title: string;
+        };
+        ClosureRecord: {
+            /** Format: date-time */
+            closed_at: string;
+            closed_by: string;
+            /**
+             * Format: int32
+             * @description The proposal version it applied.
+             */
+            version: number;
         };
         Criterion: {
             anchors: string[];
@@ -907,19 +859,6 @@ export interface components {
         };
         /** @enum {string} */
         DocumentKind: "cv" | "supporting";
-        Expertise: {
-            /** @description By weekday, then start. */
-            availability: components["schemas"]["WeeklyHours"][];
-            skills: string[];
-            /** @description Essential skills of active campaigns, spelled as the coordinator will match them. */
-            suggestions: string[];
-        };
-        ExpertiseInput: {
-            /** @description Up to 28 ranges. Ranges on one day cannot overlap. */
-            availability: components["schemas"]["WeeklyHours"][];
-            /** @description Up to 30 skills of 80 characters or fewer, each listed once. */
-            skills: string[];
-        };
         /** @enum {string} */
         Extraction: "readable" | "no_text" | "unreadable" | "missing";
         ForwardInput: {
@@ -965,9 +904,14 @@ export interface components {
             viewer: string;
         };
         /** @enum {string} */
-        InboxAction: "review" | "clarify" | "posting" | "rubric" | "launch" | "activate" | "inquiry";
+        InboxAction: "review" | "clarify" | "posting" | "rubric" | "launch" | "activate" | "inquiry" | "no_hire" | "close";
         InboxItem: {
             action: components["schemas"]["InboxAction"];
+            /**
+             * Format: uuid
+             * @description The campaign, for a `no_hire` or `close` item.
+             */
+            campaign?: string | null;
             department: string;
             /**
              * Format: uuid
@@ -1021,86 +965,8 @@ export interface components {
             can_reply: boolean;
             inquiry: components["schemas"]["Inquiry"];
         };
-        Interview: {
-            /**
-             * Format: date-time
-             * @description When the assessor's access to the application ends. Set once confirmed.
-             */
-            access_ends_at?: string | null;
-            application: components["schemas"]["InterviewApplication"];
-            assessor: components["schemas"]["InterviewAssessor"];
-            campaign: components["schemas"]["InterviewCampaign"];
-            /** Format: date-time */
-            confirmed_at?: string | null;
-            /** Format: int32 */
-            duration_minutes: number;
-            format: components["schemas"]["InterviewFormat"];
-            /** Format: uuid */
-            id: string;
-            /** @description An address, or the meeting link of a video interview. */
-            location: string;
-            preparation?: string | null;
-            /**
-             * Format: int32
-             * @description The approved profile version whose rubric applies.
-             */
-            profile_version: number;
-            /** Format: date-time */
-            proposed_at: string;
-            skill: string;
-            /** @description Offered times, earliest first. */
-            slots: components["schemas"]["Slot"][];
-            status: components["schemas"]["InterviewStatus"];
-        };
-        InterviewApplication: {
-            /** @description Set only for a known candidate account. */
-            candidate?: string | null;
-            /** Format: uuid */
-            id: string;
-            source_id?: string | null;
-        };
-        InterviewAssessor: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-        };
-        InterviewCampaign: {
-            /** Format: uuid */
-            id: string;
-            reference: string;
-            title: string;
-        };
-        /** @enum {string} */
-        InterviewFormat: "in_person" | "video";
-        /** @enum {string} */
-        InterviewStatus: "proposed" | "confirmed";
         InvalidStaffing: {
             issues: components["schemas"]["Issue"][];
-        };
-        InvitationInput: {
-            /**
-             * @description One application for an individual invitation, or up to 50 for a group.
-             *     Each gets its own interview with the same details and offered slots.
-             */
-            applications: string[];
-            /**
-             * Format: uuid
-             * @description An assessor whose expertise covers the skill.
-             */
-            assessor: string;
-            /**
-             * Format: int32
-             * @description 15 to 240.
-             */
-            duration_minutes: number;
-            format: components["schemas"]["InterviewFormat"];
-            /** @description An address, or an `https://` link for a video interview. */
-            location: string;
-            preparation?: string | null;
-            /** @description One of the essential skills of the campaign's current profile version. */
-            skill: string;
-            /** @description One to ten future start times. */
-            slots: string[];
         };
         Issue: {
             message: string;
@@ -1152,7 +1018,7 @@ export interface components {
             revision: number;
         };
         /** @enum {string} */
-        LaunchStage: "review" | "returned" | "revising" | "approved" | "active";
+        LaunchStage: "review" | "returned" | "revising" | "approved" | "active" | "closed";
         /** @description One submitted version. Contents are limited to their author and HR. */
         LaunchVersion: {
             decision?: null | components["schemas"]["LaunchDecision"];
@@ -1174,6 +1040,30 @@ export interface components {
         };
         /** @enum {string} */
         Method: "Interview" | "Role-play" | "Case study" | "Work sample" | "Technical test";
+        NoHireApproval: {
+            /** Format: date-time */
+            at: string;
+            by: string;
+            role: components["schemas"]["Approver"];
+        };
+        NoHireProposal: {
+            /** @description Approvals of this version only. */
+            approvals: components["schemas"]["NoHireApproval"][];
+            /** Format: date-time */
+            proposed_at: string;
+            proposed_by: string;
+            reason: string;
+            /**
+             * Format: int32
+             * @description Vacancies left unfilled.
+             */
+            vacancies: number;
+            /**
+             * Format: int32
+             * @description Send it back to approve, change or close.
+             */
+            version: number;
+        };
         Opening: {
             location?: string | null;
             /** @description The public campaign reference. */
@@ -1243,6 +1133,15 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        ProposalInput: {
+            /** @description Why nobody is hired. 1 to 2000 characters. */
+            reason: string;
+            /**
+             * Format: int32
+             * @description The proposal version the caller saw, 0 when there was none.
+             */
+            version: number;
+        };
         QuestionInput: {
             /** @description 1 to 1000 characters. */
             question: string;
@@ -1282,12 +1181,6 @@ export interface components {
         };
         /** @enum {string} */
         Role: "manager" | "hr" | "recruiter" | "coordinator" | "assessor" | "candidate";
-        RubricCriterion: {
-            /** @description Guidance for scores 1 to 5. */
-            anchors: string[];
-            criterion: string;
-            method: string;
-        };
         SaveDraft: {
             /**
              * @description The assistant proposed this content and the manager confirmed it. This records
@@ -1301,35 +1194,6 @@ export interface components {
              * @description The version last loaded or saved. Use 0 to create the draft.
              */
             version: number;
-        };
-        Schedule: {
-            /** @description Every assessor, for choosing one per interview. */
-            assessors: components["schemas"]["AssessorOption"][];
-            /** @description Confirmed interviews with an offered slot in this week. */
-            confirmed: components["schemas"]["Interview"][];
-            counts: components["schemas"]["ScheduleCounts"];
-            /**
-             * Format: date
-             * @description Sunday of the week shown.
-             */
-            ends_on: string;
-            /** @description Confirmed interviews whose last slot has ended, with no evaluation yet. */
-            outstanding: components["schemas"]["Interview"][];
-            /** @description Proposals waiting for the coordinator's confirmation, any week. */
-            pending: components["schemas"]["Interview"][];
-            /**
-             * Format: date
-             * @description Monday of the week shown.
-             */
-            starts_on: string;
-            /** @description Forwarded applications and essential skills that have no interview yet. */
-            unscheduled: components["schemas"]["Unscheduled"][];
-        };
-        ScheduleCounts: {
-            confirmed: number;
-            outstanding: number;
-            pending: number;
-            unscheduled: number;
         };
         ScreeningDecision: {
             /** Format: date-time */
@@ -1375,6 +1239,30 @@ export interface components {
         };
         /** @enum {string} */
         ScreeningOutcome: "deferred" | "shortlisted" | "rejected";
+        /**
+         * @description Screening as it stands. Closing without finalists needs `closable`: every
+         *     application rejected, or none at all.
+         */
+        ScreeningSummary: {
+            closable: boolean;
+            /** Format: int64 */
+            deferred: number;
+            /** Format: int64 */
+            forwarded: number;
+            /** Format: int64 */
+            received: number;
+            /** Format: int64 */
+            rejected: number;
+            /** Format: int64 */
+            shortlisted: number;
+            /** Format: int64 */
+            total: number;
+            /**
+             * Format: int64
+             * @description Received, deferred or shortlisted, and not forwarded.
+             */
+            unresolved: number;
+        };
         /** @description The selected application and where it sits in the filtered order. */
         SelectedApplication: {
             application: components["schemas"]["Application"];
@@ -1390,14 +1278,6 @@ export interface components {
         };
         /** @enum {string} */
         SkipReason: "not_shortlisted" | "already_forwarded" | "incomplete" | "not_found";
-        Slot: {
-            /** Format: date-time */
-            ends_at: string;
-            /** Format: date-time */
-            starts_at: string;
-            /** @description Inside the assessor's declared weekly hours, as they are now. */
-            within_availability: boolean;
-        };
         Source: {
             channel: components["schemas"]["Channel"];
             reason: string;
@@ -1471,15 +1351,6 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
-        Unscheduled: {
-            application: components["schemas"]["InterviewApplication"];
-            campaign: components["schemas"]["InterviewCampaign"];
-            /** Format: date-time */
-            forwarded_at: string;
-            skill: string;
-            /** @description The normalized skill that assessors' `skills[].key` must match. */
-            skill_key: string;
-        };
         Vacancy: {
             count: string;
             location: string;
@@ -1490,17 +1361,12 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
-        /** @description Weekly hours in Algiers time. */
-        WeeklyHours: {
-            /** @description `HH:MM`, after `starts` on the same day. */
-            ends: string;
-            /** @description `HH:MM` */
-            starts: string;
+        VersionInput: {
             /**
              * Format: int32
-             * @description ISO weekday, 1 for Monday to 7 for Sunday.
+             * @description The proposal version being approved or closed.
              */
-            weekday: number;
+            version: number;
         };
     };
     responses: never;
@@ -2170,6 +2036,252 @@ export interface operations {
             };
         };
     };
+    read_closure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignClosure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignClosure"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignClosure"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    propose: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignClosure"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     forward: {
         parameters: {
             query?: never;
@@ -2343,73 +2455,6 @@ export interface operations {
             };
         };
     };
-    propose: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InvitationInput"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Interview"][];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     list: {
         parameters: {
             query?: never;
@@ -2553,168 +2598,6 @@ export interface operations {
             };
         };
     };
-    confirm: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ConfirmationInput"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Interview"][];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    schedule: {
-        parameters: {
-            query?: {
-                /** @description Any day of the week to show, in Algiers time. Defaults to this week. */
-                week?: string;
-                /** @description Only this campaign. */
-                campaign?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Schedule"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    discard: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     me: {
         parameters: {
             query?: never;
@@ -2821,133 +2704,6 @@ export interface operations {
                 content?: never;
             };
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    read_expertise: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Expertise"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    save_expertise: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ExpertiseInput"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Expertise"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    my_interviews: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Assignment"][];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -19,6 +19,8 @@ export function launchStep(
         : "Recruiter · Activate campaign";
     case "active":
       return `${r.campaign_reference} · Version ${r.launch_version}`;
+    case "closed":
+      return `${r.campaign_reference} · Closed without a hire`;
     default:
       return null;
   }

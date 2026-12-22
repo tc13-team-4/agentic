@@ -89,6 +89,8 @@ const recordActions = {
   launch: { verb: "Review launch", target: "preparation" },
   activate: { verb: "Activate campaign", target: "preparation" },
   inquiry: { verb: "Give your opinion", target: "inquiry" },
+  no_hire: { verb: "Approve no-hire", target: "closure" },
+  close: { verb: "Record closure", target: "closure" },
 } as const;
 
 /**
@@ -112,15 +114,25 @@ export async function recordsFor(user: Identity): Promise<Command[] | null> {
   ]);
   if (!inbox.data || (drafts && !drafts.data)) return null;
   const pending = inbox.data.items.map(
-    ({ action, request_id, job_title, department, revision, inquiry }) => {
+    ({
+      action,
+      request_id,
+      job_title,
+      department,
+      revision,
+      inquiry,
+      campaign,
+    }) => {
       const { verb, target } = recordActions[action];
       return {
-        id: `${action}-${inquiry ?? request_id}`,
+        id: `${action}-${inquiry ?? campaign ?? request_id}`,
         title: `${action === "review" && revision > 1 ? "Review resubmission" : verb}: ${job_title}`,
         hint: department,
         href: inquiry
           ? `/workspace/campaigns/inquiries/${inquiry}`
-          : `/workspace?${target}=${request_id}`,
+          : campaign
+            ? `/workspace/campaigns/${campaign}/closure`
+            : `/workspace?${target}=${request_id}`,
       };
     },
   );

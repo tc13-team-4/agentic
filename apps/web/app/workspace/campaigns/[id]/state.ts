@@ -1,5 +1,13 @@
+/**
+ * How the same records are shown. `split` puts the list, the PDF and the
+ * review controls side by side. A link with `open` and no view opens `split`.
+ */
+export const views = ["table", "split", "kanban"] as const;
+export type View = (typeof views)[number];
+
 /** The review state kept in the URL, so a refresh or a saved link returns to it. */
 export type ReviewState = {
+  view?: View;
   q?: string;
   status?: string;
   version?: number;
@@ -33,6 +41,7 @@ export function parseState(
   const open = one(params.open);
   const doc = one(params.doc);
   return {
+    view: among(views, one(params.view)),
     q: one(params.q)?.slice(0, 64),
     status: status && /^[a-z_]{1,32}$/.test(status) ? status : undefined,
     version: positive(one(params.version)),
@@ -59,3 +68,7 @@ export function href(state: ReviewState, change: Partial<ReviewState> = {}) {
 /** The page holding a 1-based position. */
 export const pageOf = (position: number) =>
   Math.floor((position - 1) / pageSize) + 1;
+
+/** The view shown: the one in the URL, else split when a record is open. */
+export const viewOf = (state: ReviewState): View =>
+  state.view ?? (state.open ? "split" : "table");
