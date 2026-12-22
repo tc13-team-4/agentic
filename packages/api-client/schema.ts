@@ -384,49 +384,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/campaigns/{id}/interviews/plan": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Proposes a time and an assessor for each waiting interview of a campaign, and
-         *     says why each choice was made or why a session is impossible. Writes nothing.
-         *     Coordinators only.
-         */
-        post: operations["preview_interview_plan"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/campaigns/{id}/interviews/plan/confirmation": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Creates and confirms every session of a previewed plan in one transaction,
-         *     and opens each assessor's access. Gets 409 and writes nothing when any session
-         *     is no longer possible, including when the plan was already confirmed.
-         *     Coordinators only.
-         */
-        post: operations["confirm_interview_plan"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/evidence/passages/{id}": {
         parameters: {
             query?: never;
@@ -561,6 +518,72 @@ export interface paths {
          *     409. Coordinators only.
          */
         delete: operations["discard"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/interviews/{id}/appointment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirms one offered slot of the caller's own interview and supersedes its
+         *     previous time. A slot that is no longer offered, has started, or was taken
+         *     first by someone else gets 409 with the interview and its remaining slots.
+         *     Candidates only.
+         */
+        post: operations["choose_interview_time"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/interviews/{id}/offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Offers new times for a confirmed interview, in place of its open offers, and
+         *     answers the candidate's request. The candidate confirms one of them. A slot
+         *     over another appointment of the assessor or the candidate gets 409, and so
+         *     does an interview that has a time and no request. Coordinators only.
+         */
+        post: operations["offer_interview_times"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/interviews/{id}/time-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks the coordinator for another time for the caller's own interview. A
+         *     current appointment stays until another time is confirmed. A request already
+         *     open, or an interview that has started, gets 409 with the interview.
+         *     Candidates only.
+         */
+        post: operations["request_interview_time"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -800,11 +823,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        Alternative: {
-            assessor: components["schemas"]["AssessorWorkload"];
-            /** @description Could take the session at its current time. */
-            free: boolean;
-        };
         Application: {
             /** @description Set only for a known candidate account. */
             candidate?: string | null;
@@ -856,6 +874,17 @@ export interface components {
         };
         /** @enum {string} */
         ApplicationStatus: "received" | "deferred" | "shortlisted" | "rejected" | "forwarded";
+        Appointment: {
+            /** Format: date-time */
+            confirmed_at: string;
+            /** Format: date-time */
+            ends_at: string;
+            /** Format: date-time */
+            starts_at: string;
+            status: components["schemas"]["AppointmentStatus"];
+        };
+        /** @enum {string} */
+        AppointmentStatus: "active" | "superseded" | "canceled";
         /** @enum {string} */
         Approver: "hr" | "manager";
         /** @enum {string} */
@@ -868,22 +897,13 @@ export interface components {
             skills: components["schemas"]["AssessorSkill"][];
             /**
              * Format: int64
-             * @description Proposed or confirmed interviews with a slot that has not ended.
+             * @description Proposed or confirmed interviews that may still take place.
              */
             upcoming: number;
         };
         AssessorSkill: {
             key: string;
             skill: string;
-        };
-        AssessorWorkload: {
-            /** @description Interviews already booked in the period, confirmed or waiting. */
-            booked: number;
-            /** Format: uuid */
-            id: string;
-            name: string;
-            /** @description Sessions in this plan. */
-            planned: number;
         };
         AssignedDocument: {
             /** @description A file is stored and can be opened. */
@@ -973,13 +993,6 @@ export interface components {
         };
         /** @enum {string} */
         AuditProfile: "versioned" | "not_created" | "not_applicable" | "not_recorded";
-        BlockedSession: {
-            application: components["schemas"]["InterviewApplication"];
-            obstacle: components["schemas"]["Obstacle"];
-            /** @description The assessors who declared the skill. */
-            qualified: components["schemas"]["InterviewAssessor"][];
-            skill: string;
-        };
         Campaign: {
             /** Format: uuid */
             id: string;
@@ -1061,6 +1074,8 @@ export interface components {
             documents: components["schemas"]["CandidateDocument"][];
             /** Format: uuid */
             id: string;
+            /** @description One per skill, once the coordinator has sent the invitation. */
+            interviews: components["schemas"]["CandidateInterview"][];
             next_step: string;
             opening: components["schemas"]["Opening"];
             outcome?: null | components["schemas"]["Outcome"];
@@ -1078,8 +1093,44 @@ export interface components {
             kind: components["schemas"]["DocumentKind"];
             name: string;
         };
+        /** @description One confirmed interview as its candidate sees it. */
+        CandidateInterview: {
+            appointment?: null | components["schemas"]["CandidateSlot"];
+            /** @description The candidate can ask for another time now. */
+            can_ask: boolean;
+            /** Format: int32 */
+            duration_minutes: number;
+            format: components["schemas"]["InterviewFormat"];
+            /** Format: uuid */
+            id: string;
+            /** @description An address, or the meeting link of a video interview. */
+            location: string;
+            preparation?: string | null;
+            request?: null | components["schemas"]["CandidateRequest"];
+            skill: string;
+            /** @description Times the candidate can choose now, earliest first. */
+            slots: components["schemas"]["CandidateSlot"][];
+        };
+        CandidateRequest: {
+            message: string;
+            /** Format: date-time */
+            requested_at: string;
+        };
+        CandidateSlot: {
+            /** Format: date-time */
+            ends_at: string;
+            /** Format: date-time */
+            starts_at: string;
+        };
         /** @enum {string} */
         Channel: "Internal" | "Job boards" | "Professional networks" | "Specialized recruitment firm";
+        ChoiceInput: {
+            /**
+             * Format: date-time
+             * @description The start of one of the offered slots.
+             */
+            starts_at: string;
+        };
         Citation: {
             /** Format: uuid */
             application_id: string;
@@ -1130,17 +1181,6 @@ export interface components {
         ConfirmationInput: {
             /** @description One proposal, or up to 50 confirmed together. */
             interviews: string[];
-        };
-        ConfirmedSession: {
-            /** Format: uuid */
-            application: string;
-            /** Format: uuid */
-            assessor: string;
-            /** @description An address, or an `https://` link for a video interview. */
-            location: string;
-            skill: string;
-            /** Format: date-time */
-            starts_at: string;
         };
         Criterion: {
             anchors: string[];
@@ -1326,6 +1366,7 @@ export interface components {
              */
             access_ends_at?: string | null;
             application: components["schemas"]["InterviewApplication"];
+            appointment?: null | components["schemas"]["Appointment"];
             assessor: components["schemas"]["InterviewAssessor"];
             campaign: components["schemas"]["InterviewCampaign"];
             /** Format: date-time */
@@ -1337,6 +1378,8 @@ export interface components {
             id: string;
             /** @description An address, or the meeting link of a video interview. */
             location: string;
+            /** @description Superseded and canceled appointments, latest first. */
+            past_appointments: components["schemas"]["Appointment"][];
             preparation?: string | null;
             /**
              * Format: int32
@@ -1346,7 +1389,7 @@ export interface components {
             /** Format: date-time */
             proposed_at: string;
             skill: string;
-            /** @description Offered times, earliest first. */
+            /** @description Offered times the candidate can still choose, earliest first. */
             slots: components["schemas"]["Slot"][];
             status: components["schemas"]["InterviewStatus"];
         };
@@ -1370,33 +1413,6 @@ export interface components {
         };
         /** @enum {string} */
         InterviewFormat: "in_person" | "video";
-        InterviewPlan: {
-            /** @description Sessions with no possible assessor and time in the period. */
-            blocked: components["schemas"]["BlockedSession"][];
-            campaign: components["schemas"]["InterviewCampaign"];
-            /** Format: int32 */
-            duration_minutes: number;
-            /** Format: date */
-            ends_on: string;
-            /**
-             * Format: int64
-             * @description Interviews this campaign already has. The plan never changes them.
-             */
-            existing: number;
-            /** @description Waiting sessions beyond the 100 that one plan covers. */
-            left_out: number;
-            /**
-             * Format: int32
-             * @description The profile version the plan was made for. Confirming sends it back.
-             */
-            profile_version: number;
-            /** @description Kept sessions that are not possible. Each was planned again if it still waits. */
-            refused: components["schemas"]["RefusedSession"][];
-            /** @description Earliest first. */
-            sessions: components["schemas"]["PlannedSession"][];
-            /** Format: date */
-            starts_on: string;
-        };
         /** @enum {string} */
         InterviewStatus: "proposed" | "confirmed";
         InvalidStaffing: {
@@ -1431,15 +1447,6 @@ export interface components {
             message: string;
             /** @description Dotted form path, for example `vacancies.0.count`. */
             path: string;
-        };
-        KeptSession: {
-            /** Format: uuid */
-            application: string;
-            /** Format: uuid */
-            assessor: string;
-            skill: string;
-            /** Format: date-time */
-            starts_at: string;
         };
         KeywordCount: {
             /**
@@ -1545,11 +1552,10 @@ export interface components {
              */
             version: number;
         };
-        /**
-         * @description Why a session cannot take place, from the furthest to the closest to possible.
-         * @enum {string}
-         */
-        Obstacle: "no_longer_waiting" | "not_qualified" | "outside_hours" | "assessor_booked" | "candidate_booked" | "used_in_plan";
+        OfferInput: {
+            /** @description One to ten future start times. */
+            slots: string[];
+        };
         Opening: {
             location?: string | null;
             /** @description The public campaign reference. */
@@ -1560,61 +1566,6 @@ export interface components {
         Outcome: "selected" | "not_selected" | "withdrawn";
         /** @enum {string} */
         Part: "posting" | "rubric";
-        PlanConfirmation: {
-            /** @description The coordinator opened this plan from the assistant. */
-            assisted?: boolean;
-            /** Format: int32 */
-            duration_minutes: number;
-            format: components["schemas"]["InterviewFormat"];
-            preparation?: string | null;
-            /**
-             * Format: int32
-             * @description From the preview. Another current version makes the plan stale.
-             */
-            profile_version: number;
-            /** @description The sessions on screen, up to 100. */
-            sessions: components["schemas"]["ConfirmedSession"][];
-        };
-        PlanInput: {
-            /**
-             * Format: int32
-             * @description 15 to 240, for every session.
-             */
-            duration_minutes: number;
-            /**
-             * Format: date
-             * @description Last day of the period, at most 31 days in total and 180 days ahead.
-             */
-            ends_on: string;
-            /**
-             * @description Sessions to leave as they are, including the coordinator's own choices.
-             *     They are checked in this order, and the others are planned around them.
-             */
-            keep?: components["schemas"]["KeptSession"][];
-            /**
-             * Format: date
-             * @description First day of the period in Algiers, today or later.
-             */
-            starts_on: string;
-        };
-        PlannedSession: {
-            /** @description Every other assessor who declared the skill. */
-            alternatives: components["schemas"]["Alternative"][];
-            application: components["schemas"]["InterviewApplication"];
-            assessor: components["schemas"]["AssessorWorkload"];
-            /**
-             * Format: date-time
-             * @description The assessor's declared hours around the session.
-             */
-            available_from: string;
-            /** Format: date-time */
-            available_until: string;
-            /** Format: date-time */
-            ends_at: string;
-            skill: string;
-            /** Format: date-time */
-            starts_at: string;
-        };
         Posting: {
             channels: components["schemas"]["Source"][];
             description: string;
@@ -1687,12 +1638,6 @@ export interface components {
             /** @description 1 to 1000 characters. */
             question: string;
         };
-        RefusedSession: {
-            /** Format: uuid */
-            application: string;
-            obstacle: components["schemas"]["Obstacle"];
-            skill: string;
-        };
         ReplyInput: {
             /** @description 1 to 2000 characters. */
             reply: string;
@@ -1751,7 +1696,7 @@ export interface components {
         Schedule: {
             /** @description Every assessor, for choosing one per interview. */
             assessors: components["schemas"]["AssessorOption"][];
-            /** @description Confirmed interviews with an offered slot in this week. */
+            /** @description Confirmed interviews with an appointment or an open offer in this week. */
             confirmed: components["schemas"]["Interview"][];
             counts: components["schemas"]["ScheduleCounts"];
             /**
@@ -1759,10 +1704,15 @@ export interface components {
              * @description Sunday of the week shown.
              */
             ends_on: string;
-            /** @description Confirmed interviews whose last slot has ended, with no evaluation yet. */
+            /**
+             * @description Confirmed interviews whose appointment, or every offered slot, has ended,
+             *     with no evaluation yet.
+             */
             outstanding: components["schemas"]["Interview"][];
             /** @description Proposals waiting for the coordinator's confirmation, any week. */
             pending: components["schemas"]["Interview"][];
+            /** @description Candidates' open requests for another time, oldest first, any week. */
+            requests: components["schemas"]["TimeRequest"][];
             /**
              * Format: date
              * @description Monday of the week shown.
@@ -1775,6 +1725,7 @@ export interface components {
             confirmed: number;
             outstanding: number;
             pending: number;
+            requests: number;
             unscheduled: number;
         };
         Scope: {
@@ -1899,6 +1850,8 @@ export interface components {
             ends_at: string;
             /** Format: date-time */
             starts_at: string;
+            /** @description The assessor or the candidate has another appointment at this time. */
+            taken: boolean;
             /** @description Inside the assessor's declared weekly hours, as they are now. */
             within_availability: boolean;
         };
@@ -1974,6 +1927,18 @@ export interface components {
         SubmitDraft: {
             /** Format: int32 */
             version: number;
+        };
+        /** @description A candidate's open request, for the coordinator. */
+        TimeRequest: {
+            interview: components["schemas"]["Interview"];
+            /** @description The candidate's own words. */
+            message: string;
+            /** Format: date-time */
+            requested_at: string;
+        };
+        TimeRequestInput: {
+            /** @description When the candidate is free, in up to 500 characters. */
+            message: string;
         };
         Unscheduled: {
             application: components["schemas"]["InterviewApplication"];
@@ -3222,134 +3187,6 @@ export interface operations {
             };
         };
     };
-    preview_interview_plan: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PlanInput"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InterviewPlan"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    confirm_interview_plan: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PlanConfirmation"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Interview"][];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     passage: {
         parameters: {
             query?: never;
@@ -3687,6 +3524,205 @@ export interface operations {
                 content?: never;
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    choose_interview_time: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChoiceInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateInterview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateInterview"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    offer_interview_times: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Interview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    request_interview_time: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeRequestInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateInterview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateInterview"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

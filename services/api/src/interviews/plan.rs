@@ -5,7 +5,9 @@
 //! again under locks, then created and confirmed together, or none is.
 use super::{
     Interview, InterviewApplication, InterviewAssessor, InterviewCampaign, InterviewFormat,
-    InvitationInput, Unscheduled, algiers, bookable, confirm_all, create, hours, json, load,
+    InvitationInput, Unscheduled, algiers, bookable, confirm_all, create,
+    expertise::hours,
+    json, load,
     planner::{Arrangement, Assessor, Booking, Hours, Need, Obstacle, Planner, Session},
     signed_in, unavailable, unscheduled, written,
 };
@@ -493,6 +495,11 @@ async fn lock(
         .execute(&mut *tx)
         .await
         .map_err(unavailable)?;
+    sqlx::query("select from doxa.applications where id = any($1) order by id for update")
+        .bind(&applications)
+        .execute(&mut *tx)
+        .await
+        .map_err(unavailable)?;
     sqlx::query(
         "select from doxa.accounts where id = any($1) or id in (
           select candidate_id from doxa.applications where id = any($2))
@@ -503,11 +510,6 @@ async fn lock(
     .execute(&mut *tx)
     .await
     .map_err(unavailable)?;
-    sqlx::query("select from doxa.applications where id = any($1) order by id for update")
-        .bind(&applications)
-        .execute(&mut *tx)
-        .await
-        .map_err(unavailable)?;
     Ok(())
 }
 

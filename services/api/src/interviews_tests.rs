@@ -2,6 +2,8 @@
 use super::*;
 use chrono::{Datelike, Duration, NaiveTime, Utc};
 
+#[path = "interviews/appointments_tests.rs"]
+mod appointments;
 #[path = "interviews/plan_tests.rs"]
 mod plan;
 

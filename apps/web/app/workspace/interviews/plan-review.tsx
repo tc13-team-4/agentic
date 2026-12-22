@@ -221,9 +221,9 @@ export default function PlanReview({
             )}
             <PreparationField value={preparation} change={setPreparation} />
             <p className="text-sm text-(--muted)">
-              Confirming books these times and sends the invitations. Each
-              assessor can open the applicant’s documents until three days after
-              the interview.
+              Confirming sends the invitations, and each candidate then confirms
+              the time. Each assessor can open the applicant’s documents until
+              three days after the interview.
             </p>
           </fieldset>
         )}

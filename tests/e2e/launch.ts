@@ -30,7 +30,7 @@ export async function preparedLaunch(
   manager: Page,
   hr: Page,
   recruiter: Page,
-  essential = ["French"],
+  skills = ["French"],
 ) {
   const id = crypto.randomUUID();
   const path = "staffing-requests/" + id;
@@ -48,7 +48,7 @@ export async function preparedLaunch(
           targetDate: "2099-04-01",
           vacancies: [{ location: "Oran", count: "2" }],
           responsibilities: ["Manage accounts"],
-          essential,
+          essential: skills,
           preferred: [],
           trainable: [],
           criteria: [],
@@ -73,7 +73,7 @@ export async function preparedLaunch(
           title,
           description: "Support customers in western Algeria.",
           responsibilities: ["Manage accounts"],
-          essential,
+          essential: skills,
           preferred: [],
           terms: "Permanent",
           documents: ["Resume"],
@@ -90,7 +90,7 @@ export async function preparedLaunch(
       manager,
       "PUT",
       "/preparation",
-      { version: 0, submit: true, rubric: essential.map(criterion) },
+      { version: 0, submit: true, rubric: skills.map(criterion) },
     ],
   ];
   for (const [page, method, suffix, body] of steps)
