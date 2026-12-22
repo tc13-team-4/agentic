@@ -28,7 +28,7 @@ export function DoxaShell({
 }: DoxaShellProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { resetDemo } = useDoxaDemo();
+  const { state, clearApiSession, resetDemo } = useDoxaDemo();
   const [internalRole, setInternalRole] = useState<DoxaRoleId>(defaultRole);
   const [commandOpen, setCommandOpen] = useState(false);
 
@@ -122,12 +122,19 @@ export function DoxaShell({
 
         <div className="flex flex-col gap-[10px]">
           <div className="rounded-[14px] border border-dashed border-[#BB8E9B] bg-[#FDFDFD] p-[10px] shadow-[0px_4px_12px_0px_rgba(0,33,80,0.06)]">
-            <label
-              htmlFor="role-switcher"
-              className="block text-[11px] font-semibold text-[#7A1F3D]"
-            >
-              Demo mode · Viewing as
-            </label>
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="role-switcher"
+                className="text-[11px] font-semibold text-[#7A1F3D]"
+              >
+                {state.session ? "Live API" : "Demo mode"}
+              </label>
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  state.session ? "bg-emerald-600" : "bg-[#BB8E9B]"
+                }`}
+              />
+            </div>
             <select
               id="role-switcher"
               value={role}
@@ -151,10 +158,11 @@ export function DoxaShell({
 
           <div className="flex items-center justify-between text-[12px] text-[#BB8E9B]">
             <span className="font-semibold text-[#7A1F3D]">
-              {roleMeta.actorName}
+              {state.session ? state.session.name : roleMeta.actorName}
             </span>
             <Link
               href="/login"
+              onClick={() => clearApiSession()}
               className="font-semibold text-[#7A1F3D] hover:underline"
             >
               Sign out

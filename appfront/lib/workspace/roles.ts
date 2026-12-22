@@ -1,3 +1,5 @@
+import type { AccountRole } from "@/lib/api/doxa-api";
+
 export type DoxaRoleId =
   | "hrd"
   | "manager"
@@ -13,6 +15,7 @@ export interface RoleNavLink {
 
 export interface DoxaRoleMeta {
   id: DoxaRoleId;
+  apiRole: AccountRole;
   label: string;
   actorName: string;
   defaultRoute: string;
@@ -23,6 +26,7 @@ export interface DoxaRoleMeta {
 export const DOXA_ROLES: DoxaRoleMeta[] = [
   {
     id: "hrd",
+    apiRole: "hr_director",
     label: "HR Director",
     actorName: "Samira B.",
     defaultRoute: "/pipeline",
@@ -39,6 +43,7 @@ export const DOXA_ROLES: DoxaRoleMeta[] = [
   },
   {
     id: "manager",
+    apiRole: "hiring_manager",
     label: "Hiring Manager",
     actorName: "Nassim",
     defaultRoute: "/manager/requests",
@@ -52,6 +57,7 @@ export const DOXA_ROLES: DoxaRoleMeta[] = [
   },
   {
     id: "recruiter",
+    apiRole: "internal_recruiter",
     label: "Internal Recruiter",
     actorName: "Inès",
     defaultRoute: "/recruiter/processes",
@@ -67,6 +73,7 @@ export const DOXA_ROLES: DoxaRoleMeta[] = [
   },
   {
     id: "internal_evaluator",
+    apiRole: "internal_evaluator",
     label: "Internal Evaluator",
     actorName: "Yacine K.",
     defaultRoute: "/evaluator/internal/plan",
@@ -79,6 +86,7 @@ export const DOXA_ROLES: DoxaRoleMeta[] = [
   },
   {
     id: "external_evaluator",
+    apiRole: "operational_assessor",
     label: "Operational Assessor",
     actorName: "Mehdi",
     defaultRoute: "/evaluator/interviews",
@@ -90,6 +98,7 @@ export const DOXA_ROLES: DoxaRoleMeta[] = [
   },
   {
     id: "candidate",
+    apiRole: "candidate",
     label: "Candidate",
     actorName: "Sarah",
     defaultRoute: "/candidate/applications",
@@ -110,4 +119,8 @@ export const SHARED_NAV_LINKS: RoleNavLink[] = [
 
 export function getRoleMeta(roleId: DoxaRoleId): DoxaRoleMeta {
   return DOXA_ROLES.find((r) => r.id === roleId) ?? DOXA_ROLES[0];
+}
+
+export function fromAccountRole(apiRole: AccountRole): DoxaRoleMeta {
+  return DOXA_ROLES.find((r) => r.apiRole === apiRole) ?? DOXA_ROLES[0];
 }
