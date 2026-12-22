@@ -13,7 +13,12 @@ test.skip(!!process.env.PREVIEW_ONLY, "Needs authenticated accounts");
 const pdf = (id: string) =>
   Buffer.from(`%PDF-1.4\n% synthetic interview test ${id}\n%%EOF\n`);
 
-function importSynthetic(reference: string, actor: string, ids: string[]) {
+function importSynthetic(
+  reference: string,
+  actor: string,
+  ids: string[],
+  candidate = "",
+) {
   const dir = mkdtempSync(join(tmpdir(), "doxa-e2e-"));
   try {
     mkdirSync(join(dir, "archive"));
@@ -29,8 +34,8 @@ function importSynthetic(reference: string, actor: string, ids: string[]) {
     );
     writeFileSync(
       join(dir, "mapping.csv"),
-      "source_id,opening,profile_version\n" +
-        ids.map((id) => id + ",interviews,1").join("\n"),
+      "source_id,opening,profile_version,candidate_id\n" +
+        ids.map((id) => `${id},interviews,1,${candidate}`).join("\n"),
     );
     const result = spawnSync(
       "cargo",
@@ -49,15 +54,16 @@ function importSynthetic(reference: string, actor: string, ids: string[]) {
   }
 }
 
-/** A forwarded pair of applications in a new campaign with French as its skill. */
+/** Forwarded applications in a new campaign, with French as its only skill by default. */
 async function forwardedCampaign(
   manager: Page,
   hr: Page,
   recruiter: Page,
   sources: string[],
+  { skills, candidate }: { skills?: string[]; candidate?: string } = {},
 ) {
   const title = uniqueTitle();
-  const id = await preparedLaunch(title, manager, hr, recruiter);
+  const id = await preparedLaunch(title, manager, hr, recruiter, skills);
   const path = "staffing-requests/" + id + "/launch";
   const approve = { revision: 1, outcome: "approved", reason: "Matches" };
   expect((await call(hr, "POST", path + "/review", approve)).status()).toBe(
@@ -68,7 +74,7 @@ async function forwardedCampaign(
   const campaigns = await (await call(recruiter, "GET", "campaigns")).json();
   const campaign = campaigns.find((c: { title: string }) => c.title === title);
   const me = await (await call(recruiter, "GET", "me")).json();
-  importSynthetic(campaign.reference, me.id, sources);
+  importSynthetic(campaign.reference, me.id, sources, candidate);
   const { applications } = (await (
     await call(recruiter, "GET", "campaigns/" + campaign.id + "/applications")
   ).json()) as { applications: { id: string }[] };
@@ -233,4 +239,170 @@ test("the coordinator invites one eligible assessor per skill and confirms once"
   const link = card.getByRole("link", { name: "CV-9401.pdf" });
   const href = await link.getAttribute("href");
   expect((await assessor.request.get(href!)).status()).toBe(200);
+});
+
+/** The date, at least a week ahead, of this weekday (0 for Sunday). */
+function nextDay(weekday: number) {
+  const day = new Date(Date.now() + 7 * 86400000);
+  day.setUTCDate(day.getUTCDate() + ((weekday - day.getUTCDay() + 7) % 7));
+  return day.toISOString().slice(0, 10);
+}
+
+test("a candidate confirms a time on a phone, then moves it to Thursday morning", async ({
+  browser,
+  page: manager,
+}) => {
+  test.setTimeout(400000);
+  await signIn(manager, "Department manager");
+  const hr = await as(browser, "HR director");
+  const recruiter = await as(browser, "Recruiter");
+  const coordinator = await as(browser, "Coordinator");
+  const assessor = await as(browser, "Assessor");
+  const sarah = await as(browser, "Candidate");
+  const [first, thursday] = [nextDay(2), nextDay(4)];
+  const { id: candidate } = await (await call(sarah, "GET", "me")).json();
+  const campaign = await forwardedCampaign(
+    manager,
+    hr,
+    recruiter,
+    ["CV-9411"],
+    { skills: ["French", "English"], candidate },
+  );
+  const expertise = { skills: ["French", "English"], availability: [] };
+  expect(
+    (await call(assessor, "PUT", "me/expertise", expertise)).status(),
+  ).toBe(200);
+  const { id: mehdi } = await (await call(assessor, "GET", "me")).json();
+  const invite = async (skill: string, slots: string[]) => {
+    const path = `campaigns/${campaign.id}/interviews`;
+    const proposed = await call(coordinator, "POST", path, {
+      applications: campaign.applications.map((a) => a.id),
+      skill,
+      assessor: mehdi,
+      duration_minutes: 45,
+      format: "video",
+      location: "https://meet.example.test/" + skill.toLowerCase(),
+      preparation: "Bring one renewal example.",
+      slots: slots.map((slot) => slot + ":00+01:00"),
+    });
+    expect(proposed.status()).toBe(200);
+    const [{ id }] = await proposed.json();
+    const confirmation = { interviews: [id] };
+    const sent = await call(
+      coordinator,
+      "POST",
+      "interviews/confirmation",
+      confirmation,
+    );
+    expect(sent.status()).toBe(200);
+    return id as string;
+  };
+  const french = await invite("French", [first + "T10:00", first + "T14:00"]);
+  await invite("English", [thursday + "T14:00"]);
+
+  // On a phone, each skill has its own details and its own times.
+  await sarah.setViewportSize({ width: 390, height: 844 });
+  await sarah.goto("/workspace");
+  const card = sarah.getByRole("article", { name: campaign.title });
+  const interview = (skill: string) =>
+    card.getByRole("listitem", { name: skill + " interview" });
+  await expect(interview("French")).toContainText("Video · 45 minutes");
+  await expect(interview("French")).toContainText("Bring one renewal example.");
+  await expect(
+    interview("French").getByRole("link", {
+      name: "https://meet.example.test/french",
+    }),
+  ).toBeVisible();
+  await interview("French")
+    .getByRole("radio", { name: /10:00–10:45/ })
+    .check();
+  await interview("French")
+    .getByRole("button", { name: "Confirm time" })
+    .click();
+  await expect(interview("French").getByRole("status")).toHaveText(
+    "Time confirmed.",
+  );
+  await expect(interview("French")).toContainText(/Tue .*10:00–10:45/);
+  await expect(interview("French").getByRole("radio")).toHaveCount(0);
+  await interview("English")
+    .getByRole("button", { name: "Confirm time" })
+    .click();
+  await expect(interview("English")).toContainText(/Thu .*14:00–14:45/);
+  const wide = await sarah.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth,
+  );
+  expect(wide).toBe(false);
+
+  await interview("French")
+    .getByRole("button", { name: /^Ask for another time/ })
+    .click();
+  await sarah.getByLabel("When are you free?").fill("Thursday morning, please");
+  await interview("French")
+    .getByRole("button", { name: "Send request" })
+    .click();
+  await expect(interview("French")).toContainText("Thursday morning, please");
+  await sarah.reload();
+  await expect(interview("French")).toContainText(
+    "Waiting for the coordinator",
+  );
+  await expect(interview("French")).toContainText(/Tue .*10:00–10:45/);
+
+  // The coordinator answers the request. A time that is already booked is refused.
+  await coordinator.goto("/workspace");
+  const request = coordinator
+    .getByRole("region", { name: "Requests for another time" })
+    .getByRole("row")
+    .filter({ hasText: campaign.title });
+  await expect(request).toContainText("Thursday morning, please");
+  await coordinator.screenshot({
+    path: "test-results/c1m.png",
+    fullPage: true,
+  await request.getByRole("button", { name: "Offer times" }).click();
+  const dialog = coordinator.getByRole("dialog");
+  await dialog.getByLabel("Slot 1").fill(thursday + "T14:15");
+  await dialog.getByRole("button", { name: "Send offer" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("busy");
+  await dialog.getByLabel("Slot 1").fill(thursday + "T10:00");
+  await dialog.getByRole("button", { name: "Send offer" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(request).toHaveCount(0);
+
+  await sarah.reload();
+  await expect(interview("French")).toContainText("New times offered");
+  await expect(interview("French")).toContainText(/Tue .*10:00–10:45/);
+  await interview("French")
+    .getByRole("button", { name: "Confirm time" })
+    .click();
+  await expect(interview("French").getByRole("status")).toHaveText(
+    "Time confirmed.",
+  );
+  const moved = /Thu .*10:00–10:45/;
+  await expect(interview("French")).toContainText(moved);
+  await expect(interview("French")).not.toContainText("Tue");
+  await expect(interview("English")).toContainText(/Thu .*14:00–14:45/);
+
+  // The coordinator and the assessor see the same current time.
+  await coordinator.goto("/workspace?week=" + thursday);
+  const row = coordinator
+    .getByRole("region", { name: "Confirmed this week" })
+    .getByRole("row")
+    .filter({ hasText: campaign.title })
+    .filter({ hasText: "French" });
+  await expect(row.getByText(moved)).toBeVisible();
+  await expect(row).toContainText(/Replaced: Tue/);
+  await assessor.goto("/workspace");
+  const assignment = assessor
+    .getByRole("article", { name: /French interview/ })
+    .filter({ hasText: campaign.title });
+  await expect(assignment.getByText(moved)).toBeVisible();
+
+  // Only the coordinator offers times, and only the candidate confirms one.
+  const slots = [thursday + "T11:00:00+01:00"];
+  const path = `interviews/${french}/`;
+  for (const [page, action, body] of [
+    [assessor, "offers", { slots }],
+    [sarah, "offers", { slots }],
+    [coordinator, "appointment", { starts_at: slots[0] }],
+  ] as const)
+    expect((await call(page, "POST", path + action, body)).status()).toBe(403);
 });

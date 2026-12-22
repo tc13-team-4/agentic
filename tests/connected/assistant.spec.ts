@@ -25,10 +25,17 @@ const proposed = {
 const schedule = {
   starts_on: "2026-12-21",
   ends_on: "2026-12-27",
-  counts: { unscheduled: 0, pending: 0, confirmed: 0, outstanding: 0 },
+  counts: {
+    unscheduled: 0,
+    pending: 0,
+    requests: 0,
+    confirmed: 0,
+    outstanding: 0,
+  },
   assessors: [],
   unscheduled: [],
   pending: [],
+  requests: [],
   confirmed: [],
   outstanding: [],
 };

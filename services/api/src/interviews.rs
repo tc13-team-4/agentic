@@ -16,23 +16,29 @@
 //! - Confirming creates the `doxa.application_assignments` row from #18, from
 //!   the confirmation until three days after the last offered slot ends. That is
 //!   what lets the assessor open that application's documents, and nothing else.
-//! - The candidate never sees proposals. #28 lets the candidate pick one of the
-//!   confirmed interview's `doxa.interview_slots` or ask for another time. It can
-//!   narrow the assignment window to the chosen slot and refine "outstanding
-//!   evaluations", which counts confirmed interviews whose last slot has ended.
+//! - The candidate never sees proposals. Once confirmed, the candidate chooses a
+//!   time in [`appointments`], which also resizes the assignment window.
+//! - `doxa.interview_times` lists when an interview may still take place: its
+//!   active appointment and any open offers. "Outstanding evaluations" counts
+//!   confirmed interviews whose last such time has ended.
+pub(crate) mod appointments;
+pub(crate) mod expertise;
+
 use crate::{
     AppState, Identity, Role,
     applications::DocumentKind,
     audit::{self, AuditCategory, NewEvent, ProfileAt},
     staffing::key,
 };
+use appointments::{Appointment, AppointmentStatus, TimeRequest};
 use axum::{
     Json, Router,
     extract::{Path, Query, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
     routing::{delete, get, post},
 };
-use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate, NaiveTime, Utc};
+use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate, Utc};
+use expertise::{HoursRow, WeeklyHours, hours, read_expertise, save_expertise};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, types::Json as Jsonb};
 use std::collections::{HashMap, HashSet};
@@ -43,12 +49,21 @@ use uuid::Uuid;
 const GROUP: usize = 50;
 /// Most slots offered for one interview.
 const SLOTS: usize = 10;
-/// How long after the last offered slot the assessor keeps access, to evaluate.
+/// How long after the interview, or its last offered slot, the assessor keeps
+/// access, to evaluate.
 const EVALUATION_DAYS: i64 = 3;
 
 fn unavailable(_: sqlx::Error) -> StatusCode {
     StatusCode::SERVICE_UNAVAILABLE
 }
+
+/// Whether slot `t` of interview `i` for application `p` overlaps another
+/// appointment of its assessor or its candidate.
+const TAKEN: &str = "exists (
+    select from doxa.appointments b
+    where b.status = 'active' and b.interview_id <> i.id
+      and (b.assessor_id = i.assessor_id or b.attendee_id = coalesce(p.candidate_id, p.id))
+      and tstzrange(b.starts_at, b.ends_at) && tstzrange(t.starts_at, t.ends_at))";
 
 /// A concurrent proposal for the same skill hits the unique index.
 fn written(error: sqlx::Error) -> StatusCode {
@@ -123,6 +138,8 @@ pub(crate) struct Slot {
     ends_at: DateTime<Utc>,
     /// Inside the assessor's declared weekly hours, as they are now.
     within_availability: bool,
+    /// The assessor or the candidate has another appointment at this time.
+    taken: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -140,7 +157,11 @@ pub(crate) struct Interview {
     /// An address, or the meeting link of a video interview.
     location: String,
     preparation: Option<String>,
-    /// Offered times, earliest first.
+    /// The time the candidate confirmed.
+    appointment: Option<Appointment>,
+    /// Superseded and canceled appointments, latest first.
+    past_appointments: Vec<Appointment>,
+    /// Offered times the candidate can still choose, earliest first.
     slots: Vec<Slot>,
     proposed_at: DateTime<Utc>,
     confirmed_at: Option<DateTime<Utc>>,
@@ -195,14 +216,14 @@ async fn load(db: &mut PgConnection, ids: &[Uuid]) -> Result<Vec<Interview>, Sta
         left join doxa.audit_events ce on ce.id = i.confirmed_event_id
         left join doxa.application_assignments g on g.id = i.assignment_id
         where i.id = any($1)
-        order by (select min(t.starts_at) from doxa.interview_slots t
+        order by (select min(t.starts_at) from doxa.interview_times t
           where t.interview_id = i.id), c.reference, p.source_id, i.skill, i.id",
     )
     .bind(ids)
     .fetch_all(&mut *db)
     .await
     .map_err(unavailable)?;
-    let slots: Vec<Slot> = sqlx::query_as(
+    let slots: Vec<Slot> = sqlx::query_as(&format!(
         "select t.interview_id, t.starts_at, t.ends_at, exists (
             select from doxa.assessor_availability v
             where v.account_id = i.assessor_id
@@ -211,10 +232,12 @@ async fn load(db: &mut PgConnection, ids: &[Uuid]) -> Result<Vec<Interview>, Sta
                 = (t.ends_at at time zone 'Africa/Algiers')::date
               and v.starts <= (t.starts_at at time zone 'Africa/Algiers')::time
               and v.ends >= (t.ends_at at time zone 'Africa/Algiers')::time
-          ) as within_availability
-        from doxa.interview_slots t join doxa.interviews i on i.id = t.interview_id
-        where t.interview_id = any($1) order by t.starts_at",
-    )
+          ) as within_availability, {TAKEN} as taken
+        from doxa.interview_slots t
+        join doxa.interviews i on i.id = t.interview_id
+        join doxa.applications p on p.id = i.application_id
+        where t.interview_id = any($1) and t.withdrawn_at is null order by t.starts_at"
+    ))
     .bind(ids)
     .fetch_all(&mut *db)
     .await
@@ -226,257 +249,47 @@ async fn load(db: &mut PgConnection, ids: &[Uuid]) -> Result<Vec<Interview>, Sta
             .or_default()
             .push(slot);
     }
+    let mut appointments = appointments::by_interview(db, ids).await?;
     Ok(rows
         .into_iter()
-        .map(|r| Interview {
-            slots: by_interview.remove(&r.id).unwrap_or_default(),
-            id: r.id,
-            status: r.status,
-            campaign: InterviewCampaign {
-                id: r.campaign_id,
-                reference: r.reference,
-                title: r.title,
-            },
-            application: InterviewApplication {
-                id: r.application_id,
-                source_id: r.source_id,
-                candidate: r.candidate,
-            },
-            skill: r.skill,
-            profile_version: r.profile_version,
-            assessor: InterviewAssessor {
-                id: r.assessor_id,
-                name: r.assessor_name,
-            },
-            duration_minutes: r.duration_minutes,
-            format: r.format,
-            location: r.location,
-            preparation: r.preparation,
-            proposed_at: r.proposed_at,
-            confirmed_at: r.confirmed_at,
-            access_ends_at: r.access_ends_at,
+        .map(|r| {
+            let (mut active, past): (Vec<_>, Vec<_>) = appointments
+                .remove(&r.id)
+                .unwrap_or_default()
+                .into_iter()
+                .partition(|a| a.status == AppointmentStatus::Active);
+            Interview {
+                appointment: active.pop(),
+                past_appointments: past,
+                slots: by_interview.remove(&r.id).unwrap_or_default(),
+                id: r.id,
+                status: r.status,
+                campaign: InterviewCampaign {
+                    id: r.campaign_id,
+                    reference: r.reference,
+                    title: r.title,
+                },
+                application: InterviewApplication {
+                    id: r.application_id,
+                    source_id: r.source_id,
+                    candidate: r.candidate,
+                },
+                skill: r.skill,
+                profile_version: r.profile_version,
+                assessor: InterviewAssessor {
+                    id: r.assessor_id,
+                    name: r.assessor_name,
+                },
+                duration_minutes: r.duration_minutes,
+                format: r.format,
+                location: r.location,
+                preparation: r.preparation,
+                proposed_at: r.proposed_at,
+                confirmed_at: r.confirmed_at,
+                access_ends_at: r.access_ends_at,
+            }
         })
         .collect())
-}
-
-// ---------------------------------------------------------------------------
-// Assessor expertise and availability
-
-/// Weekly hours in Algiers time.
-#[derive(Clone, Deserialize, Serialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct WeeklyHours {
-    /// ISO weekday, 1 for Monday to 7 for Sunday.
-    weekday: i16,
-    /// `HH:MM`
-    starts: String,
-    /// `HH:MM`, after `starts` on the same day.
-    ends: String,
-}
-
-#[derive(Serialize, ToSchema)]
-pub(crate) struct Expertise {
-    skills: Vec<String>,
-    /// By weekday, then start.
-    availability: Vec<WeeklyHours>,
-    /// Essential skills of active campaigns, spelled as the coordinator will match them.
-    suggestions: Vec<String>,
-}
-
-#[derive(Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct ExpertiseInput {
-    /// Up to 30 skills of 80 characters or fewer, each listed once.
-    skills: Vec<String>,
-    /// Up to 28 ranges. Ranges on one day cannot overlap.
-    availability: Vec<WeeklyHours>,
-}
-
-#[derive(sqlx::FromRow)]
-struct HoursRow {
-    account_id: Uuid,
-    weekday: i16,
-    starts: NaiveTime,
-    ends: NaiveTime,
-}
-
-impl HoursRow {
-    fn view(&self) -> WeeklyHours {
-        WeeklyHours {
-            weekday: self.weekday,
-            starts: self.starts.format("%H:%M").to_string(),
-            ends: self.ends.format("%H:%M").to_string(),
-        }
-    }
-}
-
-async fn hours(db: &mut PgConnection, accounts: &[Uuid]) -> Result<Vec<HoursRow>, StatusCode> {
-    sqlx::query_as(
-        "select account_id, weekday, starts, ends from doxa.assessor_availability
-        where account_id = any($1) order by weekday, starts",
-    )
-    .bind(accounts)
-    .fetch_all(&mut *db)
-    .await
-    .map_err(unavailable)
-}
-
-/// Distinct essential skills of active campaigns, by key.
-async fn campaign_skills(db: &mut PgConnection) -> Result<Vec<String>, StatusCode> {
-    let lists: Vec<Jsonb<Vec<String>>> = sqlx::query_scalar(
-        "select k.posting->'essential' from doxa.campaigns c
-        join doxa.launch_packages k on (k.request_id, k.revision) = (c.request_id, c.profile_version)
-        order by c.reference",
-    )
-    .fetch_all(&mut *db)
-    .await
-    .map_err(unavailable)?;
-    let mut seen = HashSet::new();
-    let mut skills: Vec<String> = lists
-        .into_iter()
-        .flat_map(|Jsonb(list)| list)
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty() && seen.insert(key(s)))
-        .collect();
-    skills.sort_by_key(|s| key(s));
-    Ok(skills)
-}
-
-async fn expertise(db: &mut PgConnection, user: Uuid) -> Result<Expertise, StatusCode> {
-    let skills = sqlx::query_scalar(
-        "select skill from doxa.assessor_skills where account_id = $1 order by skill_key",
-    )
-    .bind(user)
-    .fetch_all(&mut *db)
-    .await
-    .map_err(unavailable)?;
-    let availability = hours(db, &[user])
-        .await?
-        .iter()
-        .map(HoursRow::view)
-        .collect();
-    Ok(Expertise {
-        skills,
-        availability,
-        suggestions: campaign_skills(db).await?,
-    })
-}
-
-/// The caller's skills and weekly availability. Assessors only.
-#[utoipa::path(get, path = "/v1/me/expertise", responses((status = 200, body = Expertise), (status = 401), (status = 403), (status = 503)))]
-pub(crate) async fn read_expertise(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Result<Json<Expertise>, StatusCode> {
-    let user = signed_in(&state, &headers, Role::Assessor).await?;
-    let mut db = state.db.acquire().await.map_err(unavailable)?;
-    expertise(&mut db, user.id).await.map(Json)
-}
-
-fn time(text: &str) -> Option<NaiveTime> {
-    (text.len() == 5)
-        .then(|| NaiveTime::parse_from_str(text, "%H:%M").ok())
-        .flatten()
-}
-
-/// Replaces the caller's skills and availability. Planned interviews keep their
-/// assessor. Later proposals and confirmations check the new skills.
-#[utoipa::path(put, path = "/v1/me/expertise", request_body = ExpertiseInput, responses((status = 200, body = Expertise), (status = 400), (status = 401), (status = 403), (status = 422), (status = 503)))]
-pub(crate) async fn save_expertise(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    input: Result<Json<ExpertiseInput>, JsonRejection>,
-) -> Result<Json<Expertise>, StatusCode> {
-    let user = signed_in(&state, &headers, Role::Assessor).await?;
-    let input = json(input)?;
-    let invalid = Err(StatusCode::UNPROCESSABLE_ENTITY);
-    if input.skills.len() > 30 || input.availability.len() > 28 {
-        return invalid;
-    }
-    let mut keys = HashSet::new();
-    let mut skills = Vec::new();
-    for skill in &input.skills {
-        let skill = skill.trim();
-        let k = key(skill);
-        if skill.is_empty()
-            || skill.chars().count() > 80
-            || skill.contains('\0')
-            || !keys.insert(k.clone())
-        {
-            return invalid;
-        }
-        skills.push((skill, k));
-    }
-    let mut ranges = Vec::new();
-    for h in &input.availability {
-        let (Some(starts), Some(ends)) = (time(&h.starts), time(&h.ends)) else {
-            return invalid;
-        };
-        if !(1..=7).contains(&h.weekday) || ends <= starts {
-            return invalid;
-        }
-        ranges.push((h.weekday, starts, ends));
-    }
-    ranges.sort();
-    if ranges
-        .windows(2)
-        .any(|w| w[0].0 == w[1].0 && w[1].1 < w[0].2)
-    {
-        return invalid;
-    }
-    let mut tx = state.db.begin().await.map_err(unavailable)?;
-    for table in ["assessor_skills", "assessor_availability"] {
-        sqlx::query(&format!("delete from doxa.{table} where account_id = $1"))
-            .bind(user.id)
-            .execute(&mut *tx)
-            .await
-            .map_err(unavailable)?;
-    }
-    for (skill, k) in &skills {
-        sqlx::query(
-            "insert into doxa.assessor_skills(account_id, skill, skill_key) values ($1, $2, $3)",
-        )
-        .bind(user.id)
-        .bind(skill)
-        .bind(k)
-        .execute(&mut *tx)
-        .await
-        .map_err(unavailable)?;
-    }
-    for (weekday, starts, ends) in &ranges {
-        sqlx::query(
-            "insert into doxa.assessor_availability(account_id, weekday, starts, ends)
-            values ($1, $2, $3, $4)",
-        )
-        .bind(user.id)
-        .bind(weekday)
-        .bind(starts)
-        .bind(ends)
-        .execute(&mut *tx)
-        .await
-        .map_err(unavailable)?;
-    }
-    audit::append(
-        &mut tx,
-        NewEvent {
-            actor: user.id,
-            campaign: None,
-            category: AuditCategory::Change,
-            action: "assessor_expertise.updated",
-            resource_type: "account",
-            resource_id: user.id,
-            label: "Expertise and availability updated",
-            revision: None,
-            profile: ProfileAt::NotApplicable,
-            reason: None,
-            source_event: None,
-        },
-    )
-    .await
-    .map_err(unavailable)?;
-    let view = expertise(&mut tx, user.id).await?;
-    tx.commit().await.map_err(unavailable)?;
-    Ok(Json(view))
 }
 
 // ---------------------------------------------------------------------------
@@ -639,7 +452,7 @@ pub(crate) struct AssessorOption {
     name: String,
     skills: Vec<AssessorSkill>,
     availability: Vec<WeeklyHours>,
-    /// Proposed or confirmed interviews with a slot that has not ended.
+    /// Proposed or confirmed interviews that may still take place.
     upcoming: i64,
 }
 
@@ -647,6 +460,7 @@ pub(crate) struct AssessorOption {
 pub(crate) struct ScheduleCounts {
     unscheduled: usize,
     pending: usize,
+    requests: usize,
     confirmed: usize,
     outstanding: usize,
 }
@@ -662,9 +476,12 @@ pub(crate) struct Schedule {
     unscheduled: Vec<Unscheduled>,
     /// Proposals waiting for the coordinator's confirmation, any week.
     pending: Vec<Interview>,
-    /// Confirmed interviews with an offered slot in this week.
+    /// Candidates' open requests for another time, oldest first, any week.
+    requests: Vec<TimeRequest>,
+    /// Confirmed interviews with an appointment or an open offer in this week.
     confirmed: Vec<Interview>,
-    /// Confirmed interviews whose last slot has ended, with no evaluation yet.
+    /// Confirmed interviews whose appointment, or every offered slot, has ended,
+    /// with no evaluation yet.
     outstanding: Vec<Interview>,
     /// Every assessor, for choosing one per interview.
     assessors: Vec<AssessorOption>,
@@ -757,12 +574,12 @@ pub(crate) async fn schedule(
     // Each list is chosen by ID, then every interview is loaded once.
     let lists: Vec<(Uuid, bool, bool, bool)> = sqlx::query_as(
         "select i.id, i.status = 'proposed',
-            i.status = 'confirmed' and exists (select from doxa.interview_slots t
+            i.status = 'confirmed' and exists (select from doxa.interview_times t
               where t.interview_id = i.id
                 and t.starts_at < ($1::date + 7)::timestamp at time zone 'Africa/Algiers'
                 and t.ends_at > $1::date::timestamp at time zone 'Africa/Algiers'),
             coalesce(i.status = 'confirmed' and (select max(t.ends_at)
-              from doxa.interview_slots t where t.interview_id = i.id) < now(), false)
+              from doxa.interview_times t where t.interview_id = i.id) < now(), false)
         from doxa.interviews i join doxa.applications p on p.id = i.application_id
         where i.status in ('proposed', 'confirmed') and ($2::uuid is null or p.campaign_id = $2)",
     )
@@ -771,6 +588,7 @@ pub(crate) async fn schedule(
     .fetch_all(&mut *db)
     .await
     .map_err(unavailable)?;
+    let requests = appointments::open_requests(&mut db, query.campaign).await?;
     let ids: Vec<Uuid> = lists
         .iter()
         .filter(|l| l.1 || l.2 || l.3)
@@ -801,7 +619,7 @@ pub(crate) async fn schedule(
     let people: Vec<Person> = sqlx::query_as(
         "select a.id, a.display_name as name, (select count(*) from doxa.interviews i
             where i.assessor_id = a.id and i.status in ('proposed', 'confirmed')
-              and exists (select from doxa.interview_slots t
+              and exists (select from doxa.interview_times t
                 where t.interview_id = i.id and t.ends_at > now())) as upcoming
         from doxa.accounts a where a.role = 'assessor' order by a.display_name, a.id",
     )
@@ -845,11 +663,13 @@ pub(crate) async fn schedule(
         counts: ScheduleCounts {
             unscheduled: unscheduled.len(),
             pending: pending.len(),
+            requests: requests.len(),
             confirmed: confirmed.len(),
             outstanding: outstanding.len(),
         },
         unscheduled,
         pending,
+        requests,
         confirmed,
         outstanding,
         assessors,
@@ -877,6 +697,36 @@ pub(crate) struct InvitationInput {
     preparation: Option<String>,
     /// One to ten future start times.
     slots: Vec<DateTime<Utc>>,
+}
+
+/// One to ten different start times within the next 180 days.
+fn valid_slots(starts: &[DateTime<Utc>]) -> bool {
+    let now = Utc::now();
+    let unique: HashSet<_> = starts.iter().collect();
+    (1..=SLOTS).contains(&starts.len())
+        && unique.len() == starts.len()
+        && starts
+            .iter()
+            .all(|s| *s > now && *s <= now + Duration::days(180))
+}
+
+async fn offer_slots(
+    db: &mut PgConnection,
+    interview: Uuid,
+    starts: &[DateTime<Utc>],
+    minutes: i32,
+) -> Result<(), StatusCode> {
+    sqlx::query(
+        "insert into doxa.interview_slots(interview_id, starts_at, ends_at)
+        select $1, s, s + make_interval(mins => $3) from unnest($2) s",
+    )
+    .bind(interview)
+    .bind(starts)
+    .bind(minutes)
+    .execute(db)
+    .await
+    .map_err(unavailable)?;
+    Ok(())
 }
 
 #[derive(sqlx::FromRow)]
@@ -908,8 +758,6 @@ pub(crate) async fn propose(
         .map(str::trim)
         .filter(|p| !p.is_empty());
     let unique: HashSet<_> = input.applications.iter().collect();
-    let starts: HashSet<_> = input.slots.iter().collect();
-    let now = Utc::now();
     if input.applications.is_empty()
         || input.applications.len() > GROUP
         || unique.len() != input.applications.len()
@@ -922,13 +770,7 @@ pub(crate) async fn propose(
         || [location, preparation.unwrap_or("")]
             .iter()
             .any(|t| t.contains('\0'))
-        || input.slots.is_empty()
-        || input.slots.len() > SLOTS
-        || starts.len() != input.slots.len()
-        || input
-            .slots
-            .iter()
-            .any(|s| *s <= now || *s > now + Duration::days(180))
+        || !valid_slots(&input.slots)
     {
         return invalid;
     }
@@ -997,9 +839,6 @@ pub(crate) async fn propose(
     {
         return Err(StatusCode::CONFLICT);
     }
-    let mut slots = input.slots.clone();
-    slots.sort();
-    let length = Duration::minutes(i64::from(input.duration_minutes));
     let mut ids = Vec::with_capacity(found.len());
     for p in &found {
         // The event names the interview, so its ID comes first.
@@ -1050,18 +889,7 @@ pub(crate) async fn propose(
         .execute(&mut *tx)
         .await
         .map_err(written)?;
-        for start in &slots {
-            sqlx::query(
-                "insert into doxa.interview_slots(interview_id, starts_at, ends_at)
-                values ($1, $2, $3)",
-            )
-            .bind(id)
-            .bind(start)
-            .bind(*start + length)
-            .execute(&mut *tx)
-            .await
-            .map_err(unavailable)?;
-        }
+        offer_slots(&mut tx, id, &input.slots, input.duration_minutes).await?;
         ids.push(id);
     }
     let interviews = load(&mut tx, &ids).await?;
@@ -1259,17 +1087,5 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/v1/interviews/confirmation", post(confirm))
         .route("/v1/interviews/{id}", delete(discard))
         .route("/v1/campaigns/{id}/interviews", post(propose))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn times_are_whole_minutes_in_24_hour_format() {
-        assert_eq!(time("09:30"), NaiveTime::from_hms_opt(9, 30, 0));
-        for text in ["9:30", "24:00", "09:30:00", "09h30", ""] {
-            assert_eq!(time(text), None, "{text}");
-        }
-    }
+        .merge(appointments::routes())
 }
