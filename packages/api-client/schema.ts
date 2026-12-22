@@ -284,6 +284,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/campaigns/{id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Searches the CVs of one campaign the caller may open, by exact keywords
+         *     and, when the AI service supplies a query vector, by meaning.
+         */
+        post: operations["search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/campaigns/{id}/forwarding": {
         parameters: {
             query?: never;
@@ -358,6 +378,26 @@ export interface paths {
          *     skill, gets 409. Coordinators only.
          */
         post: operations["propose_interviews"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evidence/passages/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One cited passage with its location, after checking access again, so a
+         *     saved citation stops working when access ends.
+         */
+        get: operations["passage"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -770,6 +810,8 @@ export interface components {
         ApplicationStatus: "received" | "deferred" | "shortlisted" | "rejected" | "forwarded";
         /** @enum {string} */
         Approver: "hr" | "manager";
+        /** @enum {string} */
+        Assessment: "together" | "separate" | "partial" | "similar";
         AssessorOption: {
             availability: components["schemas"]["WeeklyHours"][];
             /** Format: uuid */
@@ -974,6 +1016,30 @@ export interface components {
         };
         /** @enum {string} */
         Channel: "Internal" | "Job boards" | "Professional networks" | "Specialized recruitment firm";
+        Citation: {
+            /** Format: uuid */
+            application_id: string;
+            /** @description `[[x0, y0, x1, y1], ...]` in PDF points from the top left. */
+            boxes: number[][];
+            /** Format: uuid */
+            document_id: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Keywords this passage contains. */
+            keywords: string[];
+            /** Format: int32 */
+            page: number;
+            /** Format: float */
+            page_height: number;
+            /** Format: float */
+            page_width: number;
+            section: components["schemas"]["Section"];
+            /** @description Found by meaning rather than, or as well as, keywords. */
+            semantic: boolean;
+            source_id?: string | null;
+            /** @description The redacted passage. */
+            text: string;
+        };
         ClosureCampaign: {
             /**
              * Format: date-time
@@ -1022,6 +1088,32 @@ export interface components {
         };
         /** @enum {string} */
         DocumentKind: "cv" | "supporting";
+        EvidenceQuery: {
+            /**
+             * Format: uuid
+             * @description Search one application of the campaign only.
+             */
+            application?: string | null;
+            /** @description Exact keywords or phrases. Taken from the question when empty. */
+            keywords?: string[];
+            question: string;
+            semantic?: null | components["schemas"]["Semantic"];
+        };
+        EvidenceResults: {
+            /**
+             * Format: int64
+             * @description CVs in scope that contain every keyword. Exact.
+             */
+            all_keywords: number;
+            /** @description At most 12 passages and 3 per CV, so they never prove a total. */
+            citations: components["schemas"]["Citation"][];
+            counts: components["schemas"]["KeywordCount"][];
+            findings: components["schemas"]["Finding"][];
+            keywords: string[];
+            scope: components["schemas"]["Scope"];
+            /** @description Similarity search ran. False when the AI service or the index lacks it. */
+            semantic: boolean;
+        };
         Expertise: {
             /** @description By weekday, then start. */
             availability: components["schemas"]["WeeklyHours"][];
@@ -1037,6 +1129,17 @@ export interface components {
         };
         /** @enum {string} */
         Extraction: "readable" | "no_text" | "unreadable" | "missing";
+        Finding: {
+            /** Format: uuid */
+            application_id: string;
+            assessment: components["schemas"]["Assessment"];
+            /** Format: uuid */
+            document_id: string;
+            /** @description Where each keyword appears in the whole CV, not only in the citations. */
+            found: components["schemas"]["KeywordPlaces"][];
+            missing: string[];
+            source_id?: string | null;
+        };
         ForwardInput: {
             applications: components["schemas"]["ForwardSelection"][];
         };
@@ -1226,6 +1329,19 @@ export interface components {
             message: string;
             /** @description Dotted form path, for example `vacancies.0.count`. */
             path: string;
+        };
+        KeywordCount: {
+            /**
+             * Format: int64
+             * @description CVs in scope whose indexed text contains it. Exact, not limited to results.
+             */
+            documents: number;
+            keyword: string;
+        };
+        KeywordPlaces: {
+            keyword: string;
+            pages: number[];
+            sections: components["schemas"]["Section"][];
         };
         LaunchDecision: {
             /** Format: date-time */
@@ -1484,6 +1600,28 @@ export interface components {
             pending: number;
             unscheduled: number;
         };
+        Scope: {
+            /**
+             * Format: int64
+             * @description CVs with a stored file the reader may open.
+             */
+            documents: number;
+            /**
+             * Format: int64
+             * @description Of those, CVs indexed for search.
+             */
+            indexed: number;
+            /**
+             * Format: int64
+             * @description CVs with a file that were not indexed, could not be read or have no text.
+             */
+            not_indexed: number;
+            /**
+             * Format: int64
+             * @description Passages left out of the index because redaction could not be verified.
+             */
+            withheld: number;
+        };
         ScreeningDecision: {
             /** Format: date-time */
             decided_at: string;
@@ -1552,6 +1690,8 @@ export interface components {
              */
             unresolved: number;
         };
+        /** @enum {string} */
+        Section: "experience" | "training" | "projects" | "skills" | "other";
         /** @description The selected application and where it sits in the filtered order. */
         SelectedApplication: {
             application: components["schemas"]["Application"];
@@ -1564,6 +1704,16 @@ export interface components {
             position: number;
             /** Format: uuid */
             previous?: string | null;
+        };
+        Semantic: {
+            /** @description The embedder that produced `vector`. Only passages indexed with it are compared. */
+            embedder: string;
+            /**
+             * Format: float
+             * @description Cosine similarity below this is not a match.
+             */
+            min_similarity: number;
+            vector: number[];
         };
         /** @enum {string} */
         SkipReason: "not_shortlisted" | "already_forwarded" | "incomplete" | "not_found";
@@ -2600,6 +2750,61 @@ export interface operations {
             };
         };
     };
+    search: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvidenceQuery"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceResults"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     forward: {
         parameters: {
             query?: never;
@@ -2827,6 +3032,51 @@ export interface operations {
                 content?: never;
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    passage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Citation"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

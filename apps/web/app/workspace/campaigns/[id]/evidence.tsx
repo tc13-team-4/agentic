@@ -47,7 +47,16 @@ const support = {
   unconfirmed: "Not established",
 };
 
-const kept = ["view", "q", "status", "version", "incomplete", "sort", "order", "open"];
+const kept = [
+  "view",
+  "q",
+  "status",
+  "version",
+  "incomplete",
+  "sort",
+  "order",
+  "open",
+];
 
 /** "listed skill only" when a keyword appears in a single kind of section. */
 function only(sectionsFound: Section[]) {
