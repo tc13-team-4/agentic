@@ -44,19 +44,30 @@ const SAME_FIELD: &[&[&str]] = &[
     &["machine learning", "apprentissage automatique"],
 ];
 
-/// The other terms a cleaned keyword is searched as.
-pub(super) fn alternatives(keyword: &str) -> Vec<String> {
-    let same = |term: &&str| *term == keyword || format!("{term}s") == keyword;
+fn same_term(term: &str, keyword: &str) -> bool {
+    term == keyword || format!("{term}s") == keyword
+}
+
+fn field_of(keyword: &str) -> Option<&'static [&'static str]> {
     SAME_FIELD
         .iter()
-        .find(|row| row.iter().any(same))
-        .map(|row| {
-            row.iter()
-                .filter(|t| !same(t))
-                .map(|t| t.to_string())
-                .collect()
-        })
+        .find(|row| row.iter().any(|term| same_term(term, keyword)))
+        .copied()
+}
+
+/// A cleaned phrase that names one of the fields, such as "machine learning".
+pub(super) fn is_field(phrase: &str) -> bool {
+    field_of(phrase).is_some()
+}
+
+/// The other terms a cleaned keyword is searched as.
+pub(super) fn alternatives(keyword: &str) -> Vec<String> {
+    field_of(keyword)
         .unwrap_or_default()
+        .iter()
+        .filter(|term| !same_term(term, keyword))
+        .map(|term| term.to_string())
+        .collect()
 }
 
 /// A POSIX pattern matching the keyword or an alternative as whole words, any

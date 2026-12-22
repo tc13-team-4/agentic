@@ -4,7 +4,7 @@
 //! and shown. They never touch an application or a decision.
 use super::{
     MAX_QUESTION, Section, reader,
-    terms::{clean, word_char},
+    terms::{clean, is_field, word_char},
     unavailable, visible,
 };
 use crate::{AppState, applications::ApplicationStatus};
@@ -51,8 +51,17 @@ const STOP: &str = "a about after all also an and ans any anyone applicant appli
     utilisee utilisees utilises utilisent utiliser version was we were what where whether which who whose with within \
     year years annee annees chez no yes me i je nous not";
 
+/// What a person did with a skill, which is rarely the skill itself.
+const VERBS: &str = "applied apply attended built completed connaissent connait did do done \
+    familiar fait faite faites follow followed font gere gerer had handled holds led maitrise \
+    maitrisent made manage managed obtained obtenu pratique pratiquent prepare prepared preparent \
+    qualified qualifie qualifies realise realisent run speak studied suivi suivent take taken \
+    taught took understand work write writes written wrote";
+
 const NEGATORS: &str = "not no without excluding exclude except hors sans pas sauf excepte exclure \
     rather instead plutot lieu";
+/// After a negation, "not only in training" rules nothing in or out.
+const ONLY: &str = "only just seulement uniquement";
 /// Words after which a negation no longer applies.
 const RESUME: &str = "but mais only seulement with avec that who which qui mention mentions \
     mentionnent";
@@ -191,6 +200,7 @@ fn ignored(token: &Token) -> bool {
     let word = token.word.as_str();
     let listed = [
         STOP,
+        VERBS,
         NEGATORS,
         WORK,
         COURSES,
@@ -218,13 +228,15 @@ fn interpret(question: &str) -> Reading {
     let (mut wanted, mut excluded) = (Vec::new(), Vec::new());
     let mut found: Vec<Vec<&str>> = Vec::new();
     let (mut negated, mut linked, mut open, mut together) = (false, false, false, false);
-    let mut after_keyword = false;
+    let (mut after_keyword, mut besides) = (false, false);
     for (i, token) in tokens.iter().enumerate() {
         let word = token.word.as_str();
         if token.breaks {
             (negated, linked, open, after_keyword) = (false, false, false, false);
+            besides = false;
             reading.quotable.push(Vec::new());
         }
+        besides = (besides || (negated && has(ONLY, word))) && !has("but mais", word);
         if has(NEGATORS, word) {
             negated = true;
             reading.quotable.push(Vec::new());
@@ -236,7 +248,9 @@ fn interpret(question: &str) -> Reading {
             quote.extend(word.split(' ').map(String::from));
         }
 
-        if let Some(kind) = kind_of(&tokens, i, negated) {
+        if besides {
+            // The kinds that follow are neither asked for nor excluded.
+        } else if let Some(kind) = kind_of(&tokens, i, negated) {
             let kinds = if negated { &mut excluded } else { &mut wanted };
             kinds.push(kind);
         } else if !negated && has("project projet", word) {
@@ -263,7 +277,14 @@ fn interpret(question: &str) -> Reading {
         }
         let capital = token.raw.chars().next().is_some_and(char::is_uppercase);
         match found.last_mut() {
-            Some(run) if open && capital => run.push(token.raw),
+            Some(run)
+                if (open && capital)
+                    || (after_keyword
+                        && clean(&format!("{} {}", run.join(" "), token.raw))
+                            .is_some_and(|phrase| is_field(&phrase))) =>
+            {
+                run.push(token.raw)
+            }
             _ => {
                 together |= linked;
                 found.push(vec![token.raw]);
@@ -428,6 +449,40 @@ mod tests {
                 false
             )
         );
+    }
+
+    #[test]
+    fn filler_verbs_and_split_phrases_do_not_become_keywords() {
+        for (question, keywords, kinds) in [
+            ("Who followed a Python course?", ["Python"], vec![Training]),
+            ("Qui connaît Salesforce ?", ["Salesforce"], vec![]),
+            (
+                "Which CVs mention machine learning?",
+                ["machine learning"],
+                vec![],
+            ),
+            (
+                "Power BI at work, not only in training",
+                ["Power BI"],
+                vec![Experience],
+            ),
+            (
+                "Power BI au travail, pas seulement en formation",
+                ["Power BI"],
+                vec![Experience],
+            ),
+            (
+                "Not only training but professional SQL",
+                ["SQL"],
+                vec![Experience],
+            ),
+        ] {
+            assert_eq!(
+                read(question),
+                (words(&keywords), kinds, false),
+                "{question}"
+            );
+        }
     }
 
     #[test]

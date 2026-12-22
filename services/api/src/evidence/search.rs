@@ -34,7 +34,7 @@ const KEYWORDS: &str = "unnest($8::text[], $9::text[]) with ordinality as k(keyw
 
 /// Every keyword a passage contains.
 const HITS: &str = "hits as (
-    select x.id, x.document_id, x.entry, x.ordinal, k.n
+    select x.id, x.document_id, x.source_id, x.entry, x.ordinal, k.n
     from passages x join unnest($8::text[], $9::text[]) with ordinality as k(keyword, pattern, n)
       on x.search_text ~ k.pattern)";
 
@@ -161,27 +161,30 @@ struct Ranked {
     document_id: Uuid,
 }
 
+/// Merges the lists by rank. Equal scores keep the order of the lists, so the
+/// same question shows the same passages after a rebuild gives them new IDs.
 fn fuse(lists: &[&[Ranked]]) -> Vec<Uuid> {
-    let mut scores: HashMap<Uuid, (f64, Uuid)> = HashMap::new();
+    let mut scores: Vec<(&Ranked, f64)> = Vec::new();
     for list in lists {
         for (rank, item) in list.iter().enumerate() {
-            let entry = scores.entry(item.id).or_insert((0.0, item.document_id));
-            entry.0 += 1.0 / (60.0 + rank as f64);
+            let score = 1.0 / (60.0 + rank as f64);
+            match scores.iter_mut().find(|(seen, _)| seen.id == item.id) {
+                Some((_, total)) => *total += score,
+                None => scores.push((item, score)),
+            }
         }
     }
-    let mut ordered: Vec<(Uuid, f64, Uuid)> =
-        scores.into_iter().map(|(id, (s, d))| (id, s, d)).collect();
-    ordered.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    scores.sort_by(|a, b| b.1.total_cmp(&a.1));
     let mut per: HashMap<Uuid, usize> = HashMap::new();
-    ordered
+    scores
         .into_iter()
-        .filter(|(_, _, document)| {
-            let n = per.entry(*document).or_default();
+        .filter(|(item, _)| {
+            let n = per.entry(item.document_id).or_default();
             *n += 1;
             *n <= PER_DOCUMENT
         })
         .take(SHOWN)
-        .map(|(id, _, _)| id)
+        .map(|(item, _)| item.id)
         .collect()
 }
 
@@ -283,8 +286,9 @@ impl Search<'_> {
                 select h.id, h.document_id from hits h
                 join held e on e.document_id = h.document_id
                   and e.place = coalesce(h.entry, -1 - h.ordinal)
-                group by h.id, h.document_id, e.keywords
-                order by e.keywords desc, count(*) desc, min(h.n), h.id limit {CANDIDATES}"
+                group by h.id, h.document_id, h.source_id, h.ordinal, e.keywords
+                order by e.keywords desc, count(*) desc, min(h.n), h.source_id, h.ordinal, h.id
+                limit {CANDIDATES}"
             ),
             self.args()?,
         )
@@ -315,11 +319,11 @@ impl Search<'_> {
             &format!(
                 "with {SCOPE}, {PASSAGES}
                 select id, document_id from (
-                  select x.id, x.document_id, {similarity} as similarity
+                  select x.id, x.document_id, x.source_id, x.ordinal, {similarity} as similarity
                   from passages x where x.embedder = $11
                   order by similarity desc limit {CANDIDATES}) t
                 where similarity >= $12
-                order by similarity desc, id"
+                order by similarity desc, source_id, ordinal, id"
             ),
             args,
         )
