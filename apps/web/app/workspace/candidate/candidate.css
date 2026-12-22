@@ -138,20 +138,6 @@ li[data-state="upcoming"] strong {
   color: var(--accent);
   text-decoration: underline;
 }
-.candidate-choice {
-  display: grid;
-  gap: 12px;
-}
-.candidate-choice legend {
-  margin-bottom: 4px;
-  font-weight: 500;
-}
-.candidate-choice label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-}
 /* Phone: dated steps stacked vertically. */
 @media (max-width: 760px) {
   .candidate-card {

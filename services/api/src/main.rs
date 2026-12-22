@@ -171,6 +171,7 @@ impl Modify for AuthScheme {
         interviews::discard,
         interviews::confirm,
         interviews::appointments::choose,
+        interviews::appointments::record_time,
         interviews::appointments::ask,
         interviews::appointments::offer,
         evidence::search,

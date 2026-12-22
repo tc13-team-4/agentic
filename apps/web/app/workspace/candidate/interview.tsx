@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { chooseTime, requestTime } from "../interviews/actions";
 import { date, formats, slotLabel } from "../interviews/format";
+import { chosenSlot, SlotChoice } from "../interviews/slot-choice";
 
 type Interview = components["schemas"]["CandidateInterview"];
 
@@ -116,13 +117,10 @@ function ChooseTime({
   const [picked, setPicked] = useState("");
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
-  const chosen =
-    slots.length === 1
-      ? slots[0].starts_at
-      : slots.find((s) => s.starts_at === picked)?.starts_at;
+  const chosen = chosenSlot(slots, picked);
   return (
     <form
-      className="candidate-choice"
+      className="slot-choice"
       onSubmit={(event) => {
         event.preventDefault();
         if (!chosen) return setError("Choose a time first.");
@@ -139,18 +137,7 @@ function ChooseTime({
         <legend>
           {appointment ? "New times offered" : "Choose a time"} (Algiers time)
         </legend>
-        {slots.map((slot) => (
-          <label key={slot.starts_at}>
-            <input
-              type="radio"
-              name={"time-" + id}
-              className="size-4 accent-(--accent)"
-              checked={chosen === slot.starts_at}
-              onChange={() => setPicked(slot.starts_at)}
-            />
-            {slotLabel(slot)}
-          </label>
-        ))}
+        <SlotChoice slots={slots} value={chosen} onChange={setPicked} />
       </fieldset>
       {error && <p role="alert">{error}</p>}
       <button className="request-action justify-self-start" disabled={pending}>

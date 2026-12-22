@@ -1,6 +1,8 @@
 //! The time of each confirmed interview. The candidate chooses one of the
 //! offered slots or asks for another time, and the coordinator answers with
-//! new slots. Only the candidate's choice makes an appointment.
+//! new slots. Only the candidate's choice makes an appointment, except for an
+//! application without a candidate account, such as an imported CV: there the
+//! coordinator records the offered slot agreed with the applicant.
 //!
 //! # What later tickets can rely on
 //!
@@ -19,11 +21,10 @@
 //!   the candidate confirms another time, so nobody loses a time by asking.
 //!   Offering times over a current appointment without a request is a move
 //!   (#32) and gets 409 here.
-//! - `interview.time_confirmed`, `interview.time_requested` and
-//!   `interview.times_offered` are recorded on the interview, not on the
-//!   application, so they never reach the candidate timeline. The candidate's
+//! - `interview.time_confirmed` (by the candidate), `interview.time_recorded` (by
+//!   the coordinator), `interview.time_requested` and `interview.times_offered`
+//!   are recorded on the interview, not on the application, so they never reach the candidate timeline. The candidate's
 //!   message stays out of the audit log.
-//! - An application without a candidate account has nobody to choose a time.
 use super::{
     EVALUATION_DAYS, Interview, InterviewFormat, TAKEN, json, load, offer_slots, signed_in,
     unavailable, valid_slots,
@@ -473,11 +474,14 @@ pub(crate) struct ChoiceInput {
     starts_at: DateTime<Utc>,
 }
 
+/// Makes an offered slot the interview's appointment and closes the other
+/// offers. `action` and `what` say in the audit log who chose it.
 async fn book(
     db: &mut PgConnection,
     user: Uuid,
     locked: &Locked,
     starts_at: DateTime<Utc>,
+    (action, what): (&str, &str),
 ) -> Result<(), StatusCode> {
     let interview = &locked.interview;
     let current = locked.appointment.as_ref();
@@ -504,8 +508,8 @@ async fn book(
         user,
         interview,
         AuditCategory::Confirmation,
-        "interview.time_confirmed",
-        "interview time confirmed",
+        action,
+        what,
         locked
             .request
             .or(current.map(|c| c.event_id))
@@ -572,7 +576,8 @@ pub(crate) async fn choose(
     let input = json(input)?;
     let mut tx = state.db.begin().await.map_err(unavailable)?;
     let locked = lock(&mut tx, id, Some(user.id)).await?;
-    let status = match book(&mut tx, user.id, &locked, input.starts_at).await {
+    let confirmed = ("interview.time_confirmed", "interview time confirmed");
+    let status = match book(&mut tx, user.id, &locked, input.starts_at, confirmed).await {
         Ok(()) => {
             tx.commit().await.map_err(unavailable)?;
             StatusCode::OK
@@ -585,6 +590,36 @@ pub(crate) async fn choose(
     };
     let mut db = state.db.acquire().await.map_err(unavailable)?;
     Ok((status, own_interview(&mut db, user.id, id).await?))
+}
+
+/// Records the offered slot agreed with an applicant who has no account. With an
+/// account the choice is the candidate's, and this is 403. A slot that is no
+/// longer offered, has started or is taken gets 409. Coordinators only.
+#[utoipa::path(post, path = "/v1/interviews/{id}/recorded-time", operation_id = "record_interview_time", params(("id" = Uuid, Path)), request_body = ChoiceInput, responses((status = 200, body = Interview), (status = 400), (status = 401), (status = 403), (status = 404), (status = 409), (status = 503)))]
+pub(crate) async fn record_time(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+    input: Result<Json<ChoiceInput>, JsonRejection>,
+) -> Result<Json<Interview>, StatusCode> {
+    let user = signed_in(&state, &headers, Role::Coordinator).await?;
+    let input = json(input)?;
+    let mut tx = state.db.begin().await.map_err(unavailable)?;
+    let locked = lock(&mut tx, id, None).await?;
+    if locked.interview.candidate_id.is_some() {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let recorded = (
+        "interview.time_recorded",
+        "interview time recorded by the coordinator",
+    );
+    book(&mut tx, user.id, &locked, input.starts_at, recorded).await?;
+    let view = load(&mut tx, &[id])
+        .await?
+        .pop()
+        .ok_or(StatusCode::NOT_FOUND)?;
+    tx.commit().await.map_err(unavailable)?;
+    Ok(Json(view))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -705,6 +740,7 @@ pub(crate) async fn offer(
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/v1/interviews/{id}/appointment", post(choose))
+        .route("/v1/interviews/{id}/recorded-time", post(record_time))
         .route("/v1/interviews/{id}/time-requests", post(ask))
         .route("/v1/interviews/{id}/offers", post(offer))
 }

@@ -13,6 +13,7 @@ import {
 } from "./actions";
 import { applicant, date, formats, hoursLabel, shift } from "./format";
 import { OfferButton, TimeRequests } from "./offer";
+import { RecordButton } from "./record";
 import { algiers, SlotFields } from "./slot-fields";
 import { Times } from "./times";
 
@@ -81,6 +82,7 @@ export default function WeeklySchedule({
         <InterviewTable
           items={schedule.confirmed}
           empty="No confirmed interview this week."
+          assessors={schedule.assessors}
         />
       </section>
       <section aria-labelledby="outstanding-title">
@@ -107,7 +109,7 @@ function InterviewTable({
 }: {
   items: Interview[];
   empty: string;
-  /** Lets the coordinator offer times where the candidate has none. */
+  /** Lets the coordinator record or offer times where none is chosen. */
   assessors?: Assessor[];
   select?: {
     selected: string[];
@@ -175,7 +177,12 @@ function InterviewTable({
                 <td>
                   <Times interview={i} />
                   {assessors && !i.appointment && (
-                    <OfferButton interview={i} assessors={assessors} />
+                    <div className="interview-time-actions">
+                      {!i.application.candidate && (
+                        <RecordButton interview={i} />
+                      )}
+                      <OfferButton interview={i} assessors={assessors} />
+                    </div>
                   )}
                 </td>
                 {select && (

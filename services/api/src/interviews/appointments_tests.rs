@@ -5,7 +5,7 @@ const REQUEST: &str = "Thursday morning would suit me better";
 
 impl Planning {
     /// A new candidate account that owns this application.
-    async fn candidate(&self, source: &str) -> Uuid {
+    pub(super) async fn candidate(&self, source: &str) -> Uuid {
         let user = self.api().account("candidate").await;
         self.link(source, user).await;
         user
@@ -21,7 +21,7 @@ impl Planning {
     }
 
     /// Confirmed interviews for these applications, in the order given.
-    async fn invited(
+    pub(super) async fn invited(
         &self,
         sources: &[&str],
         skill: &str,
@@ -48,8 +48,14 @@ impl Planning {
             .collect()
     }
 
-    async fn choose(&self, user: Uuid, interview: &str, start: &str) -> (u16, Value) {
+    pub(super) async fn choose(&self, user: Uuid, interview: &str, start: &str) -> (u16, Value) {
         let path = format!("/v1/interviews/{interview}/appointment");
+        self.call(user, "POST", &path, json!({ "starts_at": start }))
+            .await
+    }
+
+    pub(super) async fn record(&self, user: Uuid, interview: &str, start: &str) -> (u16, Value) {
+        let path = format!("/v1/interviews/{interview}/recorded-time");
         self.call(user, "POST", &path, json!({ "starts_at": start }))
             .await
     }
@@ -60,7 +66,12 @@ impl Planning {
             .await
     }
 
-    async fn offer(&self, user: Uuid, interview: &str, slots: &[String]) -> (u16, Value) {
+    pub(super) async fn offer(
+        &self,
+        user: Uuid,
+        interview: &str,
+        slots: &[String],
+    ) -> (u16, Value) {
         let path = format!("/v1/interviews/{interview}/offers");
         self.call(user, "POST", &path, json!({ "slots": slots }))
             .await
@@ -101,7 +112,7 @@ impl Planning {
     }
 }
 
-fn at(time: &str) -> chrono::DateTime<Utc> {
+pub(super) fn at(time: &str) -> chrono::DateTime<Utc> {
     time.parse().unwrap()
 }
 
@@ -361,4 +372,49 @@ async fn a_requested_replacement_supersedes_one_appointment_for_everyone() {
             .await;
         assert!(changed.is_err(), "{sql}");
     }
+}
+
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL with the migrations applied"]
+async fn the_coordinator_records_a_time_only_for_an_applicant_without_an_account() {
+    let p = Planning::start().await;
+    let (_, weekday, times) = slots();
+    let french = p.assessor(&["French"], weekday).await;
+    let sarah = p.candidate("CV-0302").await;
+    let ids = p
+        .invited(&["CV-0301", "CV-0302"], "French", french, &times)
+        .await;
+
+    // CV-0302 has an account, so its time is the candidate's choice.
+    assert_eq!(p.record(p.coordinator, &ids[1], &times[0]).await.0, 403);
+    for user in [french, sarah, p.active.launch.recruiter] {
+        assert_eq!(p.record(user, &ids[0], &times[0]).await.0, 403);
+    }
+    let other = (at(&times[0]) + Duration::hours(1)).to_rfc3339();
+    assert_eq!(p.record(p.coordinator, &ids[0], &other).await.0, 409);
+
+    // Both reach for the same slot: one gets it.
+    let (a, b) = tokio::join!(
+        p.record(p.coordinator, &ids[0], &times[0]),
+        p.choose(sarah, &ids[1], &times[0])
+    );
+    let mut codes = [a.0, b.0];
+    codes.sort();
+    assert_eq!(codes, [200, 409]);
+    if a.0 == 409 {
+        assert_eq!(p.record(p.coordinator, &ids[0], &times[1]).await.0, 200);
+    }
+    let (set_by, action, actor): (Uuid, String, Uuid) = sqlx::query_as(
+        "select a.set_by, e.action, e.actor_id from doxa.appointments a
+        join doxa.audit_events e on e.id = a.event_id
+        where a.interview_id = $1 and a.status = 'active'",
+    )
+    .bind(Uuid::parse_str(&ids[0]).unwrap())
+    .fetch_one(&p.api().0.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        (set_by, action.as_str(), actor),
+        (p.coordinator, "interview.time_recorded", p.coordinator)
+    );
 }

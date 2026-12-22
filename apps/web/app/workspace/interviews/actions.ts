@@ -103,6 +103,24 @@ export async function offerTimes(interview: string, slots: string[]) {
   );
 }
 
+/** Records the slot agreed with an applicant who has no account. */
+export async function recordTime(interview: string, starts_at: string) {
+  return send(
+    [interview],
+    {
+      403: "This applicant has an account and chooses their own time.",
+      404: "This interview is no longer available.",
+      409: "This time is no longer available. Choose another one or offer new times.",
+    },
+    ({ api, headers }) =>
+      api.POST("/v1/interviews/{id}/recorded-time", {
+        headers,
+        params: { path: { id: interview } },
+        body: { starts_at },
+      }),
+  );
+}
+
 const candidate = {
   403: "Only the candidate can answer this invitation.",
   404: "This interview is no longer available.",
