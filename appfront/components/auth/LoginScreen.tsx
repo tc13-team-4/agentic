@@ -66,7 +66,7 @@ export function LoginScreen() {
 
   return (
     <main
-      className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-[#FDFDFD]"
+      className="relative flex min-h-dvh w-full items-center justify-center overflow-x-hidden bg-[#FDFDFD] py-4 lg:h-dvh lg:overflow-hidden lg:py-0"
       data-node-id="3:109"
       data-name="login"
     >
@@ -90,41 +90,41 @@ export function LoginScreen() {
         </svg>
       </div>
 
-      <div className="relative z-10 mx-auto flex w-full max-w-[1440px] flex-col items-center justify-between gap-12 px-6 py-10 lg:flex-row lg:px-16">
+      <div className="relative z-10 mx-auto flex w-full max-w-[1280px] flex-col items-center justify-between gap-6 px-6 lg:flex-row lg:gap-12 lg:px-14">
         {/* Left column: Doxa logo + tagline */}
-        <div className="flex w-full max-w-[560px] flex-col items-center gap-6 text-center lg:items-start lg:text-left">
+        <div className="flex w-full max-w-[500px] flex-col items-center gap-4 text-center lg:items-start lg:text-left">
           <DoxaLogo size="lg" />
-          <p className="font-serif text-[22px] leading-relaxed text-[#002150]/85 sm:text-[26px]">
+          <p className="font-serif text-[18px] leading-relaxed text-[#002150]/85 sm:text-[22px]">
             One place for every recruitment decision: need, search, interviews,
             final choice.
           </p>
         </div>
 
-        {/* Right column: Floating login card */}
+        {/* Right column: Compact floating login card sized to fit 100dvh with zero scroll */}
         <section
           aria-label="Login"
-          className="relative h-[780px] w-full max-w-[411px] overflow-hidden rounded-[30px] bg-[#FDFDFD] shadow-[10px_10px_40px_0px_rgba(0,33,80,0.22)] sm:h-[823px]"
+          className="relative h-[560px] max-h-[calc(100dvh-2rem)] w-full max-w-[380px] overflow-hidden rounded-[26px] bg-[#FDFDFD] shadow-[10px_10px_40px_0px_rgba(0,33,80,0.20)] sm:h-[590px]"
           data-node-id="3:113"
         >
           <svg
             aria-hidden="true"
-            viewBox="0 0 411 823"
+            viewBox="0 0 380 590"
             fill="none"
             preserveAspectRatio="none"
             className="pointer-events-none absolute inset-0 h-full w-full"
           >
-            {/* Top waves kept above y=280 */}
+            {/* Top waves kept above y=185 */}
             <path
-              d="M0 0H411V200C330 145 245 170 160 210C85 245 35 240 0 225V0Z"
+              d="M0 0H380V130C305 92 225 110 150 138C80 162 32 160 0 148V0Z"
               fill="#7A1F3D"
             />
             <path
-              d="M0 205C70 230 155 180 245 140C320 105 375 118 411 150V275C360 235 280 235 190 250C105 264 45 255 0 238V205Z"
+              d="M0 135C65 152 145 118 225 90C295 66 345 75 380 96V180C332 152 258 152 175 164C98 175 42 168 0 156V135Z"
               fill="#BB8E9B"
             />
-            {/* Bottom wave lowered below y=725 so form controls & messages sit on clean white */}
+            {/* Bottom wave kept below y=515 so form controls & messages sit on clean white */}
             <path
-              d="M0 760C105 780 210 740 305 726C355 718 388 722 411 730V823H0V760Z"
+              d="M0 542C98 558 195 526 282 516C328 510 358 513 380 520V590H0V542Z"
               fill="#7A1F3D"
             />
           </svg>
@@ -132,17 +132,17 @@ export function LoginScreen() {
           <form
             onSubmit={handleSubmit}
             noValidate
-            className="relative z-10 flex h-full flex-col px-[28px] pb-[22px] pt-[295px] sm:pt-[315px]"
+            className="relative z-10 flex h-full flex-col px-[24px] pb-[18px] pt-[182px]"
           >
-            <h1 className="mb-4 text-[34px] font-bold leading-normal text-[#7A1F3D]">
+            <h1 className="mb-3 text-[28px] font-bold leading-tight text-[#7A1F3D]">
               Login
             </h1>
 
-            <div className="space-y-4">
+            <div className="space-y-3">
               <div>
                 <label
                   htmlFor="login-email"
-                  className="mb-1 block text-[13px] font-semibold text-[#7A1F3D]"
+                  className="mb-1 block text-[12px] font-semibold text-[#7A1F3D]"
                 >
                   Email
                 </label>
@@ -154,14 +154,14 @@ export function LoginScreen() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="samira@doxa.dz"
-                  className="h-[42px] w-full rounded-[10px] border border-[#7A1F3D] bg-[#FDFDFD] px-3 text-[14px] text-[#002150] placeholder:text-[#BB8E9B] outline-none transition focus:ring-2 focus:ring-[#7A1F3D]/25"
+                  className="h-[38px] w-full rounded-[10px] border border-[#7A1F3D] bg-[#FDFDFD] px-3 text-[13px] text-[#002150] placeholder:text-[#BB8E9B] outline-none transition focus:ring-2 focus:ring-[#7A1F3D]/25"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="login-password"
-                  className="mb-1 block text-[13px] font-semibold text-[#7A1F3D]"
+                  className="mb-1 block text-[12px] font-semibold text-[#7A1F3D]"
                 >
                   Password
                 </label>
@@ -173,11 +173,11 @@ export function LoginScreen() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="h-[42px] w-full rounded-[10px] border border-[#7A1F3D] bg-[#FDFDFD] px-3 text-[14px] text-[#002150] placeholder:text-[#BB8E9B] outline-none transition focus:ring-2 focus:ring-[#7A1F3D]/25"
+                  className="h-[38px] w-full rounded-[10px] border border-[#7A1F3D] bg-[#FDFDFD] px-3 text-[13px] text-[#002150] placeholder:text-[#BB8E9B] outline-none transition focus:ring-2 focus:ring-[#7A1F3D]/25"
                 />
               </div>
 
-              <div className="flex items-center justify-between pt-1">
+              <div className="flex items-center justify-between pt-0.5">
                 <button
                   type="button"
                   onClick={handleOfflineDemo}
@@ -188,19 +188,19 @@ export function LoginScreen() {
                 <button
                   type="button"
                   onClick={handleForgotPassword}
-                  className="cursor-pointer text-[13px] font-bold text-[#7A1F3D] hover:underline"
+                  className="cursor-pointer text-[12px] font-bold text-[#7A1F3D] hover:underline"
                 >
                   Forgot Password?
                 </button>
               </div>
             </div>
 
-            {/* Feedback message area on clean white background well above the bottom wave */}
-            <div className="mt-4 min-h-[44px]">
+            {/* Feedback message area well above the bottom wave */}
+            <div className="mt-2.5 min-h-[38px]">
               {error && (
                 <p
                   role="alert"
-                  className="rounded-[10px] border border-[#7A1F3D]/30 bg-[#F1E4E7] px-3 py-2 text-xs font-semibold text-[#7A1F3D]"
+                  className="rounded-[10px] border border-[#7A1F3D]/30 bg-[#F1E4E7] px-2.5 py-1.5 text-[11px] font-semibold text-[#7A1F3D]"
                 >
                   {error}
                 </p>
@@ -208,18 +208,18 @@ export function LoginScreen() {
               {notice && (
                 <p
                   role="status"
-                  className="rounded-[10px] border border-[#BB8E9B]/50 bg-[#F1E4E7]/70 px-3 py-2 text-xs font-semibold text-[#002150]"
+                  className="rounded-[10px] border border-[#BB8E9B]/50 bg-[#F1E4E7]/75 px-2.5 py-1.5 text-[11px] font-semibold text-[#002150]"
                 >
                   {notice}
                 </p>
               )}
             </div>
 
-            <div className="mt-auto flex justify-end pt-3">
+            <div className="mt-auto flex justify-end pt-2">
               <button
                 type="submit"
                 disabled={loading}
-                className="h-[54px] w-[144px] cursor-pointer rounded-[10px] border border-[#FDFDFD] bg-[#7A1F3D] text-center text-[20px] font-semibold text-[#FDFDFD] shadow-[0px_4px_10px_rgba(0,33,80,0.22)] transition hover:bg-[#641831] active:translate-y-px disabled:opacity-60"
+                className="h-[46px] w-[128px] cursor-pointer rounded-[10px] border border-[#FDFDFD] bg-[#7A1F3D] text-center text-[18px] font-semibold text-[#FDFDFD] shadow-[0px_4px_10px_rgba(0,33,80,0.22)] transition hover:bg-[#641831] active:translate-y-px disabled:opacity-60"
               >
                 {loading ? "..." : "Login"}
               </button>
