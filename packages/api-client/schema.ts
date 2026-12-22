@@ -304,6 +304,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/campaigns/{id}/evidence/filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reads a question as filters for one campaign the caller may search. */
+        post: operations["read_evidence_filters"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/campaigns/{id}/forwarding": {
         parameters: {
             query?: never;
@@ -1021,6 +1038,8 @@ export interface components {
             application_id: string;
             /** @description `[[x0, y0, x1, y1], ...]` in PDF points from the top left. */
             boxes: number[][];
+            /** @description Its job, course or project contains every keyword. */
+            combined: boolean;
             /** Format: uuid */
             document_id: string;
             /** Format: uuid */
@@ -1094,10 +1113,20 @@ export interface components {
              * @description Search one application of the campaign only.
              */
             application?: string | null;
-            /** @description Exact keywords or phrases. Taken from the question when empty. */
-            keywords?: string[];
+            /** @description Exact keywords or phrases. Taken from the question when absent. */
+            keywords?: string[] | null;
+            /** @description Only these kinds of evidence. All when empty. */
+            kinds?: components["schemas"]["Section"][];
             question: string;
             semantic?: null | components["schemas"]["Semantic"];
+            status?: null | components["schemas"]["ApplicationStatus"];
+            /** @description A CV matches only when one job, course or project contains every keyword. */
+            together?: boolean;
+            /**
+             * Format: int32
+             * @description Only applications received under this profile version.
+             */
+            version?: number | null;
         };
         EvidenceResults: {
             /**
@@ -1107,6 +1136,11 @@ export interface components {
             all_keywords: number;
             /** @description At most 12 passages and 3 per CV, so they never prove a total. */
             citations: components["schemas"]["Citation"][];
+            /**
+             * Format: int64
+             * @description CVs in scope with every keyword in one job, course or project. Exact.
+             */
+            combined: number;
             counts: components["schemas"]["KeywordCount"][];
             findings: components["schemas"]["Finding"][];
             keywords: string[];
@@ -1129,14 +1163,31 @@ export interface components {
         };
         /** @enum {string} */
         Extraction: "readable" | "no_text" | "unreadable" | "missing";
+        FilterQuery: {
+            question: string;
+            suggested?: null | components["schemas"]["Filters"];
+        };
+        Filters: {
+            /** @description Exact keywords or phrases, in the question's words. */
+            keywords: string[];
+            /** @description Only these kinds of evidence. All when empty. */
+            kinds: components["schemas"]["Section"][];
+            status?: null | components["schemas"]["ApplicationStatus"];
+            /** @description The keywords must appear in one job, course or project. */
+            together: boolean;
+            /** Format: int32 */
+            version?: number | null;
+        };
         Finding: {
             /** Format: uuid */
             application_id: string;
             assessment: components["schemas"]["Assessment"];
             /** Format: uuid */
             document_id: string;
-            /** @description Where each keyword appears in the whole CV, not only in the citations. */
+            /** @description Where each keyword appears in the whole CV, whatever kinds were asked for. */
             found: components["schemas"]["KeywordPlaces"][];
+            /** @description The CV satisfies the keyword filters. Otherwise it is partial evidence. */
+            matches: boolean;
             missing: string[];
             source_id?: string | null;
         };
@@ -1331,6 +1382,8 @@ export interface components {
             path: string;
         };
         KeywordCount: {
+            /** @description Terms in the other language counted as the same keyword. */
+            also: string[];
             /**
              * Format: int64
              * @description CVs in scope whose indexed text contains it. Exact, not limited to results.
@@ -2771,6 +2824,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvidenceResults"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_evidence_filters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilterQuery"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Filters"];
                 };
             };
             400: {

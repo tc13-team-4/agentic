@@ -28,13 +28,21 @@ EXCERPTS = 6
 EXCERPT_CHARS = 500
 
 
+Kind = Literal["experience", "training", "projects", "skills"]
+
+
 class SearchRequest(BaseModel, extra="forbid"):
     campaign: UUID
     application: UUID | None = None
     question: str = Field(min_length=1, max_length=500)
-    keywords: list[Annotated[str, Field(max_length=40)]] = Field(
-        default=[], max_length=6
+    # Filters chosen by the user. Axum reads the question when keywords are absent.
+    keywords: list[Annotated[str, Field(max_length=40)]] | None = Field(
+        default=None, max_length=6
     )
+    kinds: list[Kind] = []
+    together: bool = False
+    status: str | None = Field(default=None, max_length=32)
+    version: int | None = None
 
 
 class Point(BaseModel, extra="forbid"):
@@ -98,10 +106,14 @@ def prompt(question: str, chosen: list[dict[str, JsonValue]]) -> str:
     return "\n".join(lines)
 
 
+def model_off() -> bool:
+    return os.getenv("DOXA_EVIDENCE_SUMMARY", "on").strip().lower() == "off"
+
+
 async def summarize(
     question: str, results: dict[str, JsonValue]
 ) -> tuple[SummaryStatus, list[CitedPoint]]:
-    if os.getenv("DOXA_EVIDENCE_SUMMARY", "on").strip().lower() == "off":
+    if model_off():
         return "off", []
     chosen = excerpts(results)
     if not chosen:
@@ -142,20 +154,42 @@ def api_client(authorization: str) -> httpx.AsyncClient:
     )
 
 
+def check_service(token: str) -> None:
+    """Only the web server may call, on behalf of a signed-in user."""
+    expected = os.getenv("DOXA_ASSISTANT_TOKEN")
+    if not expected or not secrets.compare_digest(expected.encode(), token.encode()):
+        raise HTTPException(403)
+
+
+async def ask_axum(
+    path: str, body: dict[str, JsonValue], authorization: str
+) -> dict[str, JsonValue]:
+    """Axum checks the user's access again and answers, or its refusal is passed on."""
+    try:
+        async with api_client(authorization) as api:
+            response = await api.post(path, json=body)
+    except httpx.HTTPError:
+        raise HTTPException(503, "Search unavailable") from None
+    if response.status_code != 200:
+        status = response.status_code
+        raise HTTPException(status if status in (400, 401, 403, 404) else 503)
+    try:
+        data = response.json()
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        raise HTTPException(503, "Search unavailable")
+    return data
+
+
 @router.post("/evidence/search")
 async def search(
     request: SearchRequest,
     x_doxa_service: Annotated[str, Header()] = "",
     authorization: Annotated[str, Header()] = "",
 ) -> SearchReply:
-    token = os.getenv("DOXA_ASSISTANT_TOKEN")
-    if not token or not secrets.compare_digest(token.encode(), x_doxa_service.encode()):
-        raise HTTPException(403)
-    body: dict[str, JsonValue] = {
-        "question": request.question,
-        "application": str(request.application) if request.application else None,
-        "keywords": list(request.keywords),
-    }
+    check_service(x_doxa_service)
+    body = request.model_dump(mode="json", exclude={"campaign"})
     semantic: Literal["ready", "off", "unavailable"] = "off"
     try:
         model = embedder()
@@ -169,22 +203,9 @@ async def search(
             semantic = "ready"
     except Exception:  # noqa: BLE001 - keywords still work without the embedder
         semantic = "unavailable"
-    try:
-        async with api_client(authorization) as api:
-            response = await api.post(
-                f"/v1/campaigns/{request.campaign}/evidence", json=body
-            )
-    except httpx.HTTPError:
-        raise HTTPException(503, "Search unavailable") from None
-    if response.status_code != 200:
-        status = response.status_code
-        raise HTTPException(status if status in (400, 401, 403, 404) else 503)
-    try:
-        data = response.json()
-    except ValueError:
-        data = None
-    if not isinstance(data, dict):
-        raise HTTPException(503, "Search unavailable")
+    data = await ask_axum(
+        f"/v1/campaigns/{request.campaign}/evidence", body, authorization
+    )
     summary_status, points = await summarize(request.question, data)
     return SearchReply(
         results=data, semantic=semantic, summary_status=summary_status, summary=points

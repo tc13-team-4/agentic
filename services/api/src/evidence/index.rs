@@ -84,6 +84,7 @@ struct Passage {
     ordinal: i32,
     page: i32,
     section: String,
+    entry: Option<i32>,
     content: String,
     search_text: String,
     boxes: Value,
@@ -208,14 +209,15 @@ async fn store(
             return Err(sqlx::Error::Protocol("embedding size".into()));
         }
         sqlx::query(
-            "insert into doxa.evidence_passages(document_id, ordinal, page, section, content,
+            "insert into doxa.evidence_passages(document_id, ordinal, page, section, entry, content,
               search_text, boxes, page_width, page_height, embedder, embedding)
-            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
         )
         .bind(document.document_id)
         .bind(p.ordinal)
         .bind(p.page)
         .bind(&p.section)
+        .bind(p.entry)
         .bind(&p.content)
         .bind(super::fold(&p.search_text))
         .bind(&p.boxes)
