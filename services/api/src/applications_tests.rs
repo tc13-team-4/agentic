@@ -154,6 +154,8 @@ async fn count(api: &Api, sql: &str, campaign: Uuid) -> i64 {
 
 #[path = "applications/inquiry_tests.rs"]
 mod inquiry;
+#[path = "interviews_tests.rs"]
+mod interviews;
 
 fn ids(list: &[String]) -> Vec<&str> {
     list.iter().map(String::as_str).collect()
