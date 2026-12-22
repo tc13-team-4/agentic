@@ -47,7 +47,16 @@ const support = {
   unconfirmed: "Not established",
 };
 
-const kept = ["q", "status", "version", "incomplete", "sort", "order", "open"];
+const kept = [
+  "view",
+  "q",
+  "status",
+  "version",
+  "incomplete",
+  "sort",
+  "order",
+  "open",
+];
 
 /** "listed skill only" when a keyword appears in a single kind of section. */
 function only(sectionsFound: Section[]) {
@@ -212,7 +221,12 @@ function Answer({
   const { results } = evidence;
   const number = new Map(results.citations.map((c, i) => [c.id, i + 1]));
   const cite = (c: Citation) =>
-    to({ open: c.application_id, doc: c.document_id, cite: c.id });
+    to({
+      view: "split",
+      open: c.application_id,
+      doc: c.document_id,
+      cite: c.id,
+    });
   return (
     <div className="evidence-answer" role="status">
       {(evidence.semantic !== "ready" || !results.semantic) && (

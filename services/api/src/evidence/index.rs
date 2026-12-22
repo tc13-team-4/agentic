@@ -103,7 +103,14 @@ impl Worker {
     async fn start(options: &Options) -> Result<Self, String> {
         let failed = "The Python worker did not start. Check --python and --ai-dir.";
         // Its error output could quote a document, so it is discarded.
-        let mut child = Command::new(&options.python)
+        // Unix resolves a relative program path from the worker's folder. A bare
+        // name such as `python3` is still looked up in PATH.
+        let python = if options.python.components().count() > 1 {
+            std::path::absolute(&options.python).map_err(|_| failed)?
+        } else {
+            options.python.clone()
+        };
+        let mut child = Command::new(python)
             .args(["-m", "evidence.worker", "--embedder", &options.embedder])
             .current_dir(&options.ai_dir)
             .env("HF_HUB_OFFLINE", "1")
