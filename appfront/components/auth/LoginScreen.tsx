@@ -3,15 +3,21 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { DoxaLogo } from "@/components/brand/DoxaLogo";
+import { doxaApi, type AccountRole } from "@/lib/api/doxa-api";
+import { useDoxaDemo } from "@/lib/workspace/demo-store";
+import { DOXA_ROLES, fromAccountRole } from "@/lib/workspace/roles";
 
 export function LoginScreen() {
   const router = useRouter();
+  const { setApiSession, clearApiSession, setActiveRole } = useDoxaDemo();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [role, setRole] = useState<AccountRole>("hr_director");
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setNotice(null);
 
@@ -26,13 +32,38 @@ export function LoginScreen() {
     }
 
     setError(null);
-    router.push("/pipeline");
+    setLoading(true);
+    try {
+      const response = await doxaApi.login({
+        email: trimmedEmail,
+        password,
+        role,
+      });
+      const roleMeta = fromAccountRole(response.role);
+      setApiSession(response, roleMeta.id);
+      router.push(roleMeta.defaultRoute);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? `${err.message} — or use Offline Demo Mode below.`
+          : "Login failed. Use Offline Demo Mode below to preview."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function handleOfflineDemo() {
+    clearApiSession();
+    const roleMeta = fromAccountRole(role);
+    setActiveRole(roleMeta.id);
+    router.push(roleMeta.defaultRoute);
   }
 
   function handleForgotPassword() {
     setError(null);
     setNotice(
-      "Password reset is handled by your HR administrator in this local preview."
+      "Password reset is handled by your HR administrator. Contact Samira B. if needed."
     );
   }
 
@@ -75,10 +106,9 @@ export function LoginScreen() {
         {/* Right column: Floating login card */}
         <section
           aria-label="Login"
-          className="relative h-[740px] w-full max-w-[411px] overflow-hidden rounded-[30px] bg-[#FDFDFD] shadow-[10px_10px_40px_0px_rgba(0,33,80,0.22)] sm:h-[823px]"
+          className="relative h-[780px] w-full max-w-[411px] overflow-hidden rounded-[30px] bg-[#FDFDFD] shadow-[10px_10px_40px_0px_rgba(0,33,80,0.22)] sm:h-[823px]"
           data-node-id="3:113"
         >
-          {/* Card top and bottom Burgundy & Rose waves */}
           <svg
             aria-hidden="true"
             viewBox="0 0 411 823"
@@ -87,15 +117,15 @@ export function LoginScreen() {
             className="pointer-events-none absolute inset-0 h-full w-full"
           >
             <path
-              d="M0 0H411V240C330 175 245 205 160 250C85 290 35 285 0 265V0Z"
+              d="M0 0H411V230C330 165 245 195 160 240C85 280 35 275 0 255V0Z"
               fill="#7A1F3D"
             />
             <path
-              d="M0 245C70 270 155 215 245 170C320 132 375 145 411 180V335C360 285 280 285 190 300C105 314 45 305 0 285V245Z"
+              d="M0 235C70 260 155 205 245 160C320 122 375 135 411 170V320C360 270 280 270 190 285C105 299 45 290 0 270V235Z"
               fill="#BB8E9B"
             />
             <path
-              d="M0 715C90 745 180 680 275 635C340 604 385 610 411 625V823H0V715Z"
+              d="M0 725C90 755 180 690 275 645C340 614 385 620 411 635V823H0V725Z"
               fill="#7A1F3D"
             />
           </svg>
@@ -103,17 +133,38 @@ export function LoginScreen() {
           <form
             onSubmit={handleSubmit}
             noValidate
-            className="relative z-10 flex h-full flex-col justify-end px-[28px] pb-[28px] pt-[320px] sm:pt-[370px]"
+            className="relative z-10 flex h-full flex-col justify-end px-[28px] pb-[24px] pt-[290px] sm:pt-[325px]"
           >
-            <h1 className="mb-4 text-[36px] font-bold leading-normal text-[#7A1F3D]">
+            <h1 className="mb-3 text-[34px] font-bold leading-normal text-[#7A1F3D]">
               Login
             </h1>
 
-            <div className="space-y-4">
+            <div className="space-y-3">
+              <div>
+                <label
+                  htmlFor="login-role"
+                  className="mb-1 block text-[13px] font-semibold text-[#7A1F3D]"
+                >
+                  Workspace role
+                </label>
+                <select
+                  id="login-role"
+                  value={role}
+                  onChange={(e) => setRole(e.target.value as AccountRole)}
+                  className="h-[40px] w-full rounded-[10px] border border-[#7A1F3D] bg-[#FDFDFD] px-3 text-[13px] font-bold text-[#002150] outline-none"
+                >
+                  {DOXA_ROLES.map((r) => (
+                    <option key={r.id} value={r.apiRole}>
+                      {r.label} ({r.actorName})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div>
                 <label
                   htmlFor="login-email"
-                  className="mb-1 block text-[14px] font-semibold text-[#7A1F3D]"
+                  className="mb-1 block text-[13px] font-semibold text-[#7A1F3D]"
                 >
                   Email
                 </label>
@@ -124,15 +175,15 @@ export function LoginScreen() {
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="sara.b@doxa.dz"
-                  className="h-[42px] w-full rounded-[10px] border border-[#7A1F3D] bg-[#FDFDFD] px-3 text-[14px] text-[#002150] placeholder:text-[#BB8E9B] outline-none transition focus:ring-2 focus:ring-[#7A1F3D]/25"
+                  placeholder="samira@doxa.dz"
+                  className="h-[40px] w-full rounded-[10px] border border-[#7A1F3D] bg-[#FDFDFD] px-3 text-[14px] text-[#002150] placeholder:text-[#BB8E9B] outline-none transition focus:ring-2 focus:ring-[#7A1F3D]/25"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="login-password"
-                  className="mb-1 block text-[14px] font-semibold text-[#7A1F3D]"
+                  className="mb-1 block text-[13px] font-semibold text-[#7A1F3D]"
                 >
                   Password
                 </label>
@@ -144,15 +195,22 @@ export function LoginScreen() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="h-[42px] w-full rounded-[10px] border border-[#7A1F3D] bg-[#FDFDFD] px-3 text-[14px] text-[#002150] placeholder:text-[#BB8E9B] outline-none transition focus:ring-2 focus:ring-[#7A1F3D]/25"
+                  className="h-[40px] w-full rounded-[10px] border border-[#7A1F3D] bg-[#FDFDFD] px-3 text-[14px] text-[#002150] placeholder:text-[#BB8E9B] outline-none transition focus:ring-2 focus:ring-[#7A1F3D]/25"
                 />
               </div>
 
-              <div className="flex justify-end">
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={handleOfflineDemo}
+                  className="cursor-pointer text-[12px] font-bold text-[#002150] underline hover:text-[#7A1F3D]"
+                >
+                  Offline demo mode →
+                </button>
                 <button
                   type="button"
                   onClick={handleForgotPassword}
-                  className="cursor-pointer text-[14px] font-bold text-[#7A1F3D] hover:underline"
+                  className="cursor-pointer text-[13px] font-bold text-[#7A1F3D] hover:underline"
                 >
                   Forgot Password?
                 </button>
@@ -170,12 +228,13 @@ export function LoginScreen() {
               )}
             </div>
 
-            <div className="mt-auto flex justify-end pt-6">
+            <div className="mt-auto flex justify-end pt-4">
               <button
                 type="submit"
-                className="h-[58px] w-[144px] cursor-pointer rounded-[10px] border border-[#FDFDFD] bg-transparent text-center text-[22px] font-semibold text-[#FDFDFD] shadow-[0px_4px_6px_rgba(0,33,80,0.25)] transition hover:bg-[#FDFDFD]/15 active:translate-y-px"
+                disabled={loading}
+                className="h-[56px] w-[144px] cursor-pointer rounded-[10px] border border-[#FDFDFD] bg-transparent text-center text-[22px] font-semibold text-[#FDFDFD] shadow-[0px_4px_6px_rgba(0,33,80,0.25)] transition hover:bg-[#FDFDFD]/15 active:translate-y-px disabled:opacity-60"
               >
-                Login
+                {loading ? "..." : "Login"}
               </button>
             </div>
           </form>

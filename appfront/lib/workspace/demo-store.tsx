@@ -8,12 +8,25 @@ import {
   type ReactNode,
 } from "react";
 import { type DoxaRoleId } from "@/lib/workspace/roles";
+import {
+  doxaApi,
+  type AccountRole,
+  type ApiManagerRequest,
+  type LoginResponse,
+} from "@/lib/api/doxa-api";
 
 export type RequestWorkflowStatus =
   | "clarification_requested"
   | "resubmitted"
   | "approved"
   | "denied";
+
+export interface ApiSession {
+  userId: string;
+  name: string;
+  apiRole: AccountRole;
+  accessToken: string;
+}
 
 export interface SharedStaffingRequest {
   id: string;
@@ -41,15 +54,19 @@ export interface SharedAuditEvent {
 
 export interface DoxaDemoState {
   activeRole: DoxaRoleId;
+  session: ApiSession | null;
+  liveRequests: ApiManagerRequest[];
   staffingRequest: SharedStaffingRequest;
   auditLog: SharedAuditEvent[];
 }
 
-const STORAGE_KEY = "doxa-demo-state-v1";
+const STORAGE_KEY = "doxa-demo-state-v2";
 
 export function createInitialDemoState(): DoxaDemoState {
   return {
     activeRole: "hrd",
+    session: null,
+    liveRequests: [],
     staffingRequest: {
       id: "req-account-managers",
       title: "Account Managers (3)",
@@ -81,7 +98,8 @@ export function createInitialDemoState(): DoxaDemoState {
         date: "10/12",
         actor: "Nassim (Hiring Manager)",
         version: "Pre-profile",
-        summary: "Submitted staffing request: Account Managers ×3 (Oran ×2, Tlemcen ×1)",
+        summary:
+          "Submitted staffing request: Account Managers ×3 (Oran ×2, Tlemcen ×1)",
         detail: "Reason: two new contracts in the west.",
       },
       {
@@ -107,11 +125,17 @@ export function createInitialDemoState(): DoxaDemoState {
 interface DoxaDemoContextValue {
   state: DoxaDemoState;
   setActiveRole: (role: DoxaRoleId) => void;
-  submitManagerClarification: (reply: string, updatedLearnable: string) => void;
+  setApiSession: (login: LoginResponse, roleId: DoxaRoleId) => void;
+  clearApiSession: () => void;
+  syncManagerRequests: () => Promise<void>;
+  submitManagerClarification: (
+    reply: string,
+    updatedLearnable: string
+  ) => Promise<void>;
   recordHrRequestDecision: (
     decision: "approve" | "return" | "deny",
     comment: string
-  ) => void;
+  ) => Promise<void>;
   appendAuditEvent: (event: Omit<SharedAuditEvent, "id">) => void;
   resetDemo: () => void;
 }
@@ -145,21 +169,60 @@ export function DoxaDemoProvider({ children }: { children: ReactNode }) {
     setState((prev) => ({ ...prev, activeRole: role }));
   }
 
-  function appendAuditEvent(event: Omit<SharedAuditEvent, "id">) {
+  function setApiSession(login: LoginResponse, roleId: DoxaRoleId) {
     setState((prev) => ({
       ...prev,
-      auditLog: [
-        { ...event, id: `evt-${Date.now()}` },
-        ...prev.auditLog,
-      ],
+      activeRole: roleId,
+      session: {
+        userId: login.id,
+        name: login.name,
+        apiRole: login.role,
+        accessToken: login.access_token,
+      },
     }));
   }
 
-  function submitManagerClarification(reply: string, updatedLearnable: string) {
+  function clearApiSession() {
+    setState((prev) => ({ ...prev, session: null, liveRequests: [] }));
+  }
+
+  async function syncManagerRequests() {
+    if (!state.session?.accessToken) return;
+    const rows = await doxaApi.listManagerRequests(state.session.accessToken);
+    setState((prev) => ({ ...prev, liveRequests: rows }));
+  }
+
+  function appendAuditEvent(event: Omit<SharedAuditEvent, "id">) {
+    setState((prev) => ({
+      ...prev,
+      auditLog: [{ ...event, id: `evt-${Date.now()}` }, ...prev.auditLog],
+    }));
+  }
+
+  async function submitManagerClarification(
+    reply: string,
+    updatedLearnable: string
+  ) {
     const nowLabel = new Date().toLocaleTimeString([], {
       hour: "2-digit",
       minute: "2-digit",
     });
+
+    if (state.session?.accessToken && state.liveRequests[0]) {
+      const target = state.liveRequests[0];
+      await doxaApi.updateManagerRequest(state.session.accessToken, target.id, {
+        job_title: target.job_title,
+        job_responsibility: target.job_responsibility,
+        required_skills: [
+          ...target.required_skills,
+          `Learnable: ${updatedLearnable}`,
+        ],
+        number_of_positions: target.number_of_positions,
+        additional_info: reply,
+      });
+      await syncManagerRequests();
+    }
+
     setState((prev) => ({
       ...prev,
       staffingRequest: {
@@ -173,7 +236,7 @@ export function DoxaDemoProvider({ children }: { children: ReactNode }) {
         {
           id: `evt-${Date.now()}`,
           date: "Today",
-          actor: "Nassim (Hiring Manager)",
+          actor: state.session?.name || "Nassim (Hiring Manager)",
           version: "Pre-profile",
           summary: "Resubmitted Account Managers ×3 with clarification",
           detail: reply,
@@ -183,7 +246,7 @@ export function DoxaDemoProvider({ children }: { children: ReactNode }) {
     }));
   }
 
-  function recordHrRequestDecision(
+  async function recordHrRequestDecision(
     decision: "approve" | "return" | "deny",
     comment: string
   ) {
@@ -191,6 +254,31 @@ export function DoxaDemoProvider({ children }: { children: ReactNode }) {
       hour: "2-digit",
       minute: "2-digit",
     });
+
+    if (state.session?.accessToken && state.liveRequests[0]) {
+      const targetId = state.liveRequests[0].id;
+      if (decision === "approve") {
+        await doxaApi.approveManagerRequest(
+          state.session.accessToken,
+          targetId,
+          comment
+        );
+      } else if (decision === "return") {
+        await doxaApi.returnManagerRequest(
+          state.session.accessToken,
+          targetId,
+          comment
+        );
+      } else {
+        await doxaApi.rejectManagerRequest(
+          state.session.accessToken,
+          targetId,
+          comment
+        );
+      }
+      await syncManagerRequests();
+    }
+
     const nextStatus: RequestWorkflowStatus =
       decision === "approve"
         ? "approved"
@@ -210,14 +298,15 @@ export function DoxaDemoProvider({ children }: { children: ReactNode }) {
       staffingRequest: {
         ...prev.staffingRequest,
         status: nextStatus,
-        hrQuestion: decision === "return" ? comment : prev.staffingRequest.hrQuestion,
+        hrQuestion:
+          decision === "return" ? comment : prev.staffingRequest.hrQuestion,
         updatedAt: `Today · ${nowLabel}`,
       },
       auditLog: [
         {
           id: `evt-${Date.now()}`,
           date: "Today",
-          actor: "Samira B. (HR Director)",
+          actor: state.session?.name || "Samira B. (HR Director)",
           version: "Pre-profile",
           summary: actionSummary,
           detail: comment || "Approved for profile drafting (Step 3).",
@@ -242,6 +331,9 @@ export function DoxaDemoProvider({ children }: { children: ReactNode }) {
       value={{
         state,
         setActiveRole,
+        setApiSession,
+        clearApiSession,
+        syncManagerRequests,
         submitManagerClarification,
         recordHrRequestDecision,
         appendAuditEvent,
