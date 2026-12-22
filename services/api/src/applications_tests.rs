@@ -18,6 +18,8 @@ use uuid::Uuid;
 mod browse;
 #[path = "evidence_tests.rs"]
 mod evidence;
+#[path = "applications/screening_tests.rs"]
+mod screening;
 
 /// An active campaign with its own recruiter and HR director.
 struct Active {
