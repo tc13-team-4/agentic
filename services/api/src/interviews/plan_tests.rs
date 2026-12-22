@@ -257,3 +257,43 @@ async fn provisional_bookings_count_and_a_stale_plan_writes_nothing() {
         assert_eq!(p.plan(c, "", body).await.0, 422);
     }
 }
+
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL with the migrations applied"]
+async fn a_chosen_time_stays_busy_and_withdrawn_offers_are_free_again() {
+    let (p, day, weekday) = waiting().await;
+    let sarah = p.candidate("CV-0301").await;
+    let french = p.available(&["French"], weekday, "09:00", "12:00").await;
+    // Free for English only while CV-0301 may be in the French interview.
+    p.available(&["English"], weekday, "11:00", "12:00").await;
+    let offers = [format!("{day}T08:00:00Z"), format!("{day}T10:00:00Z")];
+    let interview = p.invited(&["CV-0301"], "French", french, &offers).await;
+    let refused = async |start: &str| {
+        let choice = json!({"application":p.id("CV-0302"),"skill":"French","assessor":french,"starts_at":start});
+        p.preview(&day, &[choice]).await["refused"].clone()
+    };
+
+    // Every open offer is taken until the candidate chooses.
+    let plan = p.preview(&day, &[]).await;
+    assert_eq!(
+        summary(&plan),
+        ["CV-0302 French 09:00", "CV-0302 English 10:00"]
+    );
+    for offer in &offers {
+        assert_eq!(refused(offer).await[0]["obstacle"], "assessor_booked");
+    }
+
+    // The appointment still blocks both people. The other offer is withdrawn.
+    assert_eq!(p.choose(sarah, &interview[0], &offers[1]).await.0, 200);
+    assert_eq!(refused(&offers[0]).await, json!([]));
+    assert_eq!(refused(&offers[1]).await[0]["obstacle"], "assessor_booked");
+    let plan = p.preview(&day, &[]).await;
+    assert_eq!(
+        summary(&plan),
+        ["CV-0302 French 08:00", "CV-0302 English 10:00"]
+    );
+    assert_eq!(sessions(&plan)[0]["assessor"]["booked"], 1);
+    let blocked = &plan["blocked"][0];
+    assert_eq!(blocked["application"]["source_id"], "CV-0301");
+    assert_eq!(blocked["obstacle"], "candidate_booked");
+}
