@@ -3,6 +3,8 @@ import { EmptyState } from "@doxa/ui";
 import { ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { CitationMarker } from "./evidence";
+import type { Citation } from "./evidence-search";
 import { problems, received, stage } from "./labels";
 
 type Application = components["schemas"]["Application"];
@@ -25,9 +27,11 @@ export function shownDocument(application: Application, wanted?: string) {
 function Viewer({
   application,
   document,
+  citation,
 }: {
   application: Application;
   document?: Document;
+  citation?: Citation | null;
 }) {
   if (!document)
     return (
@@ -46,6 +50,9 @@ function Viewer({
       </div>
     );
   const url = documentUrl(application.id, document.id);
+  // The browser viewer opens the cited page. The marker shows where it is.
+  const cited = citation?.document_id === document.id ? citation : null;
+  const src = cited ? `${url}#page=${cited.page}` : url;
   const problem = problems[document.extraction];
   return (
     <>
@@ -61,8 +68,9 @@ function Viewer({
           Open in a new tab
         </a>
       </div>
+      {cited && <CitationMarker citation={cited} />}
       {/* Served by Axum through the authenticated document route only. */}
-      <iframe key={url} src={url} title={"PDF " + document.name} />
+      <iframe key={src} src={src} title={"PDF " + document.name} />
     </>
   );
 }
@@ -80,6 +88,7 @@ export function ApplicationPanel({
   next,
   close,
   select,
+  citation,
   children,
 }: {
   application: Application;
@@ -90,13 +99,19 @@ export function ApplicationPanel({
   next?: string;
   close: string;
   select: (document: string) => string;
+  /** A cited passage of this application, shown over its document. */
+  citation?: Citation | null;
   children?: ReactNode;
 }) {
   const name = application.source_id ?? "Application";
   return (
     <section className="campaign-panel" aria-label={"Application " + name}>
       <div className="campaign-viewer">
-        <Viewer application={application} document={document} />
+        <Viewer
+          application={application}
+          document={document}
+          citation={citation}
+        />
       </div>
       <div className="campaign-details">
         <nav className="campaign-steps" aria-label="Applications">

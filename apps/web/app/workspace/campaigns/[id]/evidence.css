@@ -1,0 +1,119 @@
+.evidence {
+  margin-bottom: 24px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.evidence h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.evidence h3 {
+  margin: 16px 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.evidence-form {
+  display: grid;
+  grid-template-columns: minmax(240px, 2fr) minmax(180px, 1fr) auto auto;
+  gap: 12px;
+  align-items: end;
+}
+@media (max-width: 900px) {
+  .evidence-form {
+    grid-template-columns: 1fr;
+  }
+}
+.evidence-note,
+.evidence-problem,
+.evidence-limit {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--wash);
+  color: var(--muted);
+  font-size: 14px;
+}
+.evidence-problem {
+  color: var(--danger);
+  background: var(--danger-wash);
+}
+.evidence-counts table {
+  margin-top: 8px;
+  font-size: 14px;
+}
+.evidence-counts th,
+.evidence-counts td {
+  padding: 4px 16px 4px 0;
+  text-align: left;
+}
+.evidence-findings > li {
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+.evidence-findings ul {
+  margin: 4px 0 0 16px;
+  list-style: disc;
+  color: var(--muted);
+}
+.evidence-missing {
+  color: var(--warning);
+}
+.evidence-section ol {
+  display: grid;
+  gap: 12px;
+}
+.evidence blockquote,
+.evidence-marker blockquote {
+  margin-top: 4px;
+  padding-left: 12px;
+  border-left: 3px solid var(--accent);
+  white-space: pre-line;
+  font-size: 14px;
+}
+.evidence-keyword,
+.evidence-support {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--accent-wash);
+  color: var(--accent);
+  font-size: 12px;
+  line-height: 20px;
+}
+.evidence-support {
+  margin-left: 0;
+}
+.evidence-support.is-unconfirmed,
+.evidence-support.is-partial {
+  background: var(--warning-wash);
+  color: var(--warning);
+}
+.evidence-marker {
+  display: flex;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--accent-wash);
+  font-size: 14px;
+}
+.evidence-marker svg {
+  flex: none;
+  width: 64px;
+  height: auto;
+}
+.evidence-page {
+  fill: var(--surface);
+  stroke: var(--line);
+  stroke-width: 4;
+}
+.evidence-box {
+  fill: var(--accent);
+  opacity: 0.6;
+}

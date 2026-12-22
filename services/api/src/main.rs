@@ -1,7 +1,7 @@
 mod applications;
 mod audit;
 mod candidate;
-mod closure;
+mod evidence;
 mod inbox;
 mod interviews;
 mod staffing;
@@ -128,7 +128,7 @@ impl Modify for AuthScheme {
 }
 
 #[derive(OpenApi)]
-#[openapi(paths(me, account, inbox::list, audit::events, audit::event, audit::filters, audit::campaigns, audit::campaign, staffing::list_staffing, staffing::read_staffing, staffing::save_staffing, staffing::submit_staffing, staffing::review_staffing, staffing::read_preparation, staffing::save_preparation, staffing::review_launch, staffing::revise_launch, staffing::launch_campaign, applications::list_campaigns, applications::campaign_applications, applications::open_document, applications::screening::read_screening, applications::screening::decide, applications::screening::preview_forwarding, applications::screening::forward, applications::inquiry::campaign_inquiries, applications::inquiry::ask, applications::inquiry::read_inquiry, applications::inquiry::reply, applications::browse::browse_applications, candidate::my_applications, candidate::my_application, interviews::read_expertise, interviews::save_expertise, interviews::my_interviews, interviews::schedule, interviews::propose, interviews::discard, interviews::confirm, closure::read_closure, closure::propose, closure::approve, closure::close), components(schemas(Identity, Role)), modifiers(&AuthScheme), security(("bearer" = [])))]
+#[openapi(paths(me, account, inbox::list, audit::events, audit::event, audit::filters, audit::campaigns, audit::campaign, staffing::list_staffing, staffing::read_staffing, staffing::save_staffing, staffing::submit_staffing, staffing::review_staffing, staffing::read_preparation, staffing::save_preparation, staffing::review_launch, staffing::revise_launch, staffing::launch_campaign, applications::list_campaigns, applications::campaign_applications, applications::browse::browse_applications, applications::open_document, candidate::my_applications, candidate::my_application, evidence::search, evidence::passage), components(schemas(Identity, Role)), modifiers(&AuthScheme), security(("bearer" = [])))]
 struct Contract;
 
 async fn health(State(state): State<AppState>) -> StatusCode {
@@ -150,8 +150,7 @@ fn app(state: AppState) -> Router {
         .merge(applications::screening::routes())
         .merge(applications::inquiry::routes())
         .merge(candidate::routes())
-        .merge(interviews::routes())
-        .merge(closure::routes())
+        .merge(evidence::routes())
         .merge(staffing::routes())
         .with_state(state)
 }
@@ -164,6 +163,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     if env::args().nth(1).as_deref() == Some("import") {
         return import().await;
+    }
+    if env::args().nth(1).as_deref() == Some("index") {
+        return index().await;
     }
     let state = AppState {
         inbox_delay_minutes: env::var("DOXA_INBOX_DELAY_MINUTES")
@@ -205,6 +207,38 @@ async fn import() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|message| stop(&format!("Nothing was imported. {message}")));
     println!("{}", serde_json::to_string_pretty(&report.summary())?);
     if report.problems() {
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
+/// Builds the evidence index from stored CVs. Prints counts and source IDs
+/// only. Exits with 1 when some CVs failed and 2 when nothing could run.
+async fn index() -> Result<(), Box<dyn std::error::Error>> {
+    let stop = |message: &str| -> ! {
+        eprintln!("{message}");
+        std::process::exit(2)
+    };
+    let options = evidence::index::Options::parse(env::args().skip(2))
+        .unwrap_or_else(|message| stop(&message));
+    let db = PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&env::var("DATABASE_URL")?)
+        .await?;
+    let report = evidence::index::run(&db, &options)
+        .await
+        .unwrap_or_else(|message| stop(&format!("Nothing was indexed. {message}")));
+    let summary = serde_json::json!({
+        "pipeline": report.pipeline,
+        "indexed": report.indexed.len(),
+        "unchanged": report.unchanged,
+        "no_text": report.no_text,
+        "failed": report.failed,
+        "passages": report.passages,
+        "withheld": report.withheld,
+    });
+    println!("{}", serde_json::to_string_pretty(&summary)?);
+    if !report.failed.is_empty() {
         std::process::exit(1);
     }
     Ok(())

@@ -16,26 +16,12 @@ import {
   UnavailableApplication,
   shownDocument,
 } from "./application-panel";
-import { stage } from "./labels";
-import { ReviewKeys, type KeyTargets } from "./review-keys";
-import {
-  href,
-  pageOf,
-  pageSize,
-  parseState,
-  viewOf,
-  type ReviewState,
-  type View,
-} from "./state";
-import {
-  ApplicationTable,
-  KanbanBoard,
-  NothingOpen,
-  ViewSwitch,
-  columnSize,
-  columns,
-  type Column,
-} from "./views";
+import { EvidenceSearch } from "./evidence";
+import { readCitation } from "./evidence-search";
+import { problems, received, stage } from "./labels";
+import { href, pageOf, pageSize, parseState, type ReviewState } from "./state";
+
+type Application = components["schemas"]["Application"];
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -133,23 +119,8 @@ export default async function CampaignApplicationsPage({
     target
       ? to({ open: target, doc: undefined, page: pageOf(position) })
       : undefined;
-  const opener = (target: View) => (application: string) =>
-    to({ view: target, open: application, doc: undefined });
-  const listed = data.applications;
-  const keys: KeyTargets = kanban
-    ? { escape: state.open && forget, open: state.open, place: to() }
-    : {
-        next: selected
-          ? step(selected.next, selected.position + 1)
-          : listed[0] && to({ open: listed[0].id, doc: undefined }),
-        previous: selected
-          ? step(selected.previous, selected.position - 1)
-          : undefined,
-        enter: state.open && !split ? to({ view: "split" }) : undefined,
-        escape: state.open ? (split ? close : forget) : undefined,
-        open: state.open,
-        place: to(),
-      };
+  const open = !!state.open;
+  const citation = state.cite ? await readCitation(state.cite) : null;
   return (
     <Frame>
       <Back />
@@ -171,6 +142,12 @@ export default async function CampaignApplicationsPage({
         </div>
       ) : (
         <>
+          <EvidenceSearch
+            campaign={id}
+            state={state}
+            to={to}
+            application={state.open}
+          />
           <form
             key={to()}
             className="audit-filters campaign-filters"
@@ -297,50 +274,93 @@ export default async function CampaignApplicationsPage({
                             className="audit-link"
                             href={to({ page: page + 1 })}
                           >
-                            Next page
-                          </Link>
-                        ) : (
-                          <span />
-                        )}
-                      </nav>
-                    </>
-                  )}
-                </section>
-                {split &&
-                  (selected ? (
-                    <ApplicationPanel
-                      application={selected.application}
-                      position={selected.position}
-                      total={total}
-                      document={shownDocument(selected.application, state.doc)}
-                      previous={step(selected.previous, selected.position - 1)}
-                      next={step(selected.next, selected.position + 1)}
-                      close={close}
-                      select={(doc) => to({ doc })}
-                    >
-                      {inquiries && (
-                        <InquiryCell
-                          application={selected.application.id}
-                          label={
-                            selected.application.source_id ?? "this application"
-                          }
-                          canAsk={inquiries.can_ask}
-                          inquiries={inquiries.inquiries.filter(
-                            (inquiry) =>
-                              inquiry.application_id ===
-                              selected.application.id,
-                          )}
-                        />
-                      )}
-                    </ApplicationPanel>
-                  ) : state.open ? (
-                    <UnavailableApplication close={forget} />
-                  ) : (
-                    <NothingOpen />
-                  ))}
-              </div>
-            )}
-          </Screening>
+                            <th scope="row">
+                              <Link
+                                href={to({
+                                  open: application.id,
+                                  doc: undefined,
+                                })}
+                              >
+                                {application.source_id ?? "Application"}
+                              </Link>
+                              {application.candidate && (
+                                <span className="campaign-candidate">
+                                  {application.candidate}
+                                </span>
+                              )}
+                            </th>
+                            <td>V{application.profile_version}</td>
+                            <td>
+                              {stage(application.status)}
+                              {open && <Flags application={application} />}
+                            </td>
+                            {!open && (
+                              <td>
+                                {received.format(
+                                  new Date(application.received_at),
+                                )}
+                              </td>
+                            )}
+                            {!open && (
+                              <td>
+                                <span className="campaign-document">
+                                  {application.documents
+                                    .map((d) => d.name)
+                                    .join(", ")}
+                                  <Flags application={application} />
+                                </span>
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <nav className="campaign-pages" aria-label="Pages">
+                    {page > 1 ? (
+                      <Link
+                        className="audit-link"
+                        href={to({ page: page - 1 })}
+                      >
+                        Previous page
+                      </Link>
+                    ) : (
+                      <span />
+                    )}
+                    <span>
+                      Page {page} of {pages} · {total} matching
+                    </span>
+                    {page < pages ? (
+                      <Link
+                        className="audit-link"
+                        href={to({ page: page + 1 })}
+                      >
+                        Next page
+                      </Link>
+                    ) : (
+                      <span />
+                    )}
+                  </nav>
+                </>
+              )}
+            </section>
+            {open &&
+              (selected ? (
+                <ApplicationPanel
+                  application={selected.application}
+                  position={selected.position}
+                  total={total}
+                  document={shownDocument(selected.application, state.doc)}
+                  previous={step(selected.previous, selected.position - 1)}
+                  next={step(selected.next, selected.position + 1)}
+                  close={close}
+                  select={(doc) => to({ doc })}
+                  citation={citation}
+                />
+              ) : (
+                <UnavailableApplication close={close} />
+              ))}
+          </div>
         </>
       )}
     </Frame>
