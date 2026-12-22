@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { call, preparedLaunch } from "./launch";
+import { call, criterion, preparedLaunch } from "./launch";
 import { as, signIn, uniqueTitle } from "./staffing";
 
 test.skip(!!process.env.PREVIEW_ONLY, "Needs authenticated accounts");
@@ -60,10 +60,25 @@ async function forwardedCampaign(
   hr: Page,
   recruiter: Page,
   sources: string[],
-  { skills, candidate }: { skills?: string[]; candidate?: string } = {},
+  {
+    skills,
+    candidate,
+    rubric,
+  }: {
+    skills?: string[];
+    candidate?: string;
+    rubric?: ReturnType<typeof criterion>[];
+  } = {},
 ) {
   const title = uniqueTitle();
-  const id = await preparedLaunch(title, manager, hr, recruiter, skills);
+  const id = await preparedLaunch(
+    title,
+    manager,
+    hr,
+    recruiter,
+    skills,
+    rubric,
+  );
   const path = "staffing-requests/" + id + "/launch";
   const approve = { revision: 1, outcome: "approved", reason: "Matches" };
   expect((await call(hr, "POST", path + "/review", approve)).status()).toBe(
@@ -402,4 +417,161 @@ test("a candidate confirms a time on a phone, then moves it to Thursday morning"
     [coordinator, "appointment", { starts_at: slots[0] }],
   ] as const)
     expect((await call(page, "POST", path + action, body)).status()).toBe(403);
+});
+
+test("an assessor evaluates an applicant without an account, and submitting ends their access", async ({
+  browser,
+  page: manager,
+}) => {
+  test.setTimeout(400000);
+  await signIn(manager, "Department manager");
+  const hr = await as(browser, "HR director");
+  const recruiter = await as(browser, "Recruiter");
+  const coordinator = await as(browser, "Coordinator");
+  const assessor = await as(browser, "Assessor");
+  const criteria = ["Explain a renewal", "Write a summary", "Take a call"];
+  const campaign = await forwardedCampaign(
+    manager,
+    hr,
+    recruiter,
+    ["CV-9421"],
+    { rubric: criteria.map((text) => criterion("French", text)) },
+  );
+  const application = campaign.applications[0].id;
+  const expertise = { skills: ["French"], availability: [] };
+  expect(
+    (await call(assessor, "PUT", "me/expertise", expertise)).status(),
+  ).toBe(200);
+  const { id: mehdi } = await (await call(assessor, "GET", "me")).json();
+  const starts = new Date(Date.now() + 90000);
+  const proposed = await call(
+    coordinator,
+    "POST",
+    `campaigns/${campaign.id}/interviews`,
+    {
+      applications: [application],
+      skill: "French",
+      assessor: mehdi,
+      duration_minutes: 15,
+      format: "in_person",
+      location: "Oran office",
+      preparation: "",
+      slots: [starts.toISOString()],
+    },
+  );
+  expect(proposed.status()).toBe(200);
+  const [{ id }] = await proposed.json();
+  const confirmation = { interviews: [id] };
+  expect(
+    (
+      await call(coordinator, "POST", "interviews/confirmation", confirmation)
+    ).status(),
+  ).toBe(200);
+
+  // The applicant has no account, so the coordinator records the agreed time.
+  const week = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Algiers",
+  }).format(starts);
+  await coordinator.goto("/workspace?week=" + week);
+  const row = coordinator
+    .getByRole("region", { name: "Confirmed this week" })
+    .getByRole("row")
+    .filter({ hasText: campaign.title });
+  await row.getByRole("button", { name: /^Record time/ }).click();
+  await coordinator
+    .getByRole("dialog")
+    .getByRole("button", { name: "Record time" })
+    .click();
+  await expect(coordinator.getByRole("dialog")).toBeHidden();
+  await expect(row.getByRole("button", { name: /^Record time/ })).toHaveCount(
+    0,
+  );
+
+  await assessor.goto("/workspace");
+  const card = assessor
+    .getByRole("region", { name: /^Pending evaluations/ })
+    .getByRole("article")
+    .filter({ hasText: campaign.title });
+  const file = await card
+    .getByRole("link", { name: "CV-9421.pdf" })
+    .getAttribute("href");
+  expect((await assessor.request.get(file!)).status()).toBe(200);
+  await card.getByRole("link", { name: "Start evaluation" }).click();
+  const section = (name: string) => assessor.getByRole("region", { name });
+  const summary = assessor.getByRole("region", {
+    name: "Summary",
+    exact: true,
+  });
+  await assessor.getByRole("radio", { name: "Interview" }).check();
+  await section(criteria[0]).getByRole("radio", { name: "4 Detailed" }).check();
+  await section(criteria[0])
+    .getByLabel("Observations")
+    .fill("Explained the notice period.");
+  await section(criteria[1])
+    .getByRole("radio", { name: "5 Persuasive" })
+    .check();
+  await section(criteria[1])
+    .getByLabel("Observations")
+    .fill("Clear one-page summary.");
+
+  // An unanswered criterion is missing, not N/A, and blocks the submission.
+  await summary.getByRole("button", { name: "Submit evaluation" }).click();
+  await expect(summary.getByRole("alert")).toContainText("missing answers");
+  await expect(
+    summary.getByRole("list", { name: "Missing answers" }),
+  ).toContainText("Rating · " + criteria[2]);
+  await section(criteria[2]).getByRole("radio", { name: /^N\/A/ }).check();
+  await section(criteria[2])
+    .getByLabel("Observations")
+    .fill("The role has no phone contact.");
+  await expect(summary).toContainText("Draft saved");
+  await expect(summary).toContainText(
+    "Average 4.5 of 5 over 2 rated criteria, 1 N/A",
+  );
+
+  // The draft survives a reload and stays private. The interview has not started.
+  await assessor.reload();
+  await expect(section(criteria[0]).getByLabel("Observations")).toHaveValue(
+    "Explained the notice period.",
+  );
+  const reports = `applications/${application}/evaluations`;
+  expect(await (await call(hr, "GET", reports)).json()).toEqual([]);
+  await summary.getByRole("button", { name: "Submit evaluation" }).click();
+  await expect(summary.getByRole("alert")).toContainText("has started");
+  await assessor.waitForTimeout(
+    Math.max(0, starts.getTime() - Date.now()) + 1000,
+  );
+  await summary.getByRole("button", { name: "Submit evaluation" }).click();
+  const dialog = assessor.getByRole("dialog", {
+    name: "Submit this evaluation?",
+  });
+  await dialog.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(assessor.getByText(/submitted \d/)).toBeVisible();
+  await expect(assessor.getByRole("radio")).toHaveCount(0);
+
+  // The report is final and the CV is closed to its assessor.
+  expect((await assessor.request.get(file!)).status()).toBe(404);
+  const late = { version: 1, kind: null, exercise_result: "", answers: [] };
+  expect(
+    (await call(assessor, "PUT", `interviews/${id}/evaluation`, late)).status(),
+  ).toBe(409);
+  expect((await call(assessor, "GET", reports)).status()).toBe(403);
+  await assessor.goto("/workspace");
+  await expect(
+    assessor
+      .getByRole("region", { name: "Past assignments" })
+      .getByRole("listitem")
+      .filter({ hasText: campaign.title }),
+  ).toContainText("Submitted");
+
+  // The recruiter reaches the report from the application.
+  await recruiter.goto(
+    `/workspace/campaigns/${campaign.id}?view=split&open=${application}`,
+  );
+  const evaluations = recruiter.getByRole("region", { name: "Evaluations" });
+  await expect(evaluations).toContainText("4.5 of 5");
+  await evaluations.getByRole("link").click();
+  const report = recruiter.getByRole("region", { name: "French" });
+  await expect(report).toContainText("4 of 5 · Detailed");
+  await expect(report).toContainText("The role has no phone contact.");
 });

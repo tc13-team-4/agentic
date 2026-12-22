@@ -34,9 +34,14 @@ impl Launch {
 
     /// A first version waiting for HR.
     pub(super) async fn submitted() -> Self {
+        Self::submitted_with(rubric("Explain a renewal")).await
+    }
+
+    pub(super) async fn submitted_with(rubric: Value) -> Self {
         let launch = Self::start().await;
         assert_eq!(launch.write_posting(0, posting()).await, 200);
-        assert_eq!(launch.write_rubric(0, "Explain a renewal").await, 200);
+        let body = json!({"version":0,"submit":true,"rubric":rubric});
+        assert_eq!(launch.write(launch.manager, body).await, 200);
         launch
     }
 

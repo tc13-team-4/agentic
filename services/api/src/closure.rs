@@ -11,6 +11,7 @@
 use crate::{
     AppState, Identity, Role,
     audit::{self, AuditCategory, NewEvent, ProfileAt},
+    interviews::access::end_campaign,
 };
 use axum::{
     Json, Router,
@@ -624,6 +625,7 @@ pub(crate) async fn close(
         .await
         .map_err(unavailable)?,
     );
+    end_campaign(&mut tx, user.id, id, event).await?;
     let result = view(&mut tx, &user, target).await?;
     tx.commit().await.map_err(unavailable)?;
     Ok(Json(result))

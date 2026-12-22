@@ -30,7 +30,11 @@ struct Active {
 
 impl Active {
     async fn start() -> Self {
-        let launch = Launch::submitted().await;
+        Self::on(Launch::submitted().await).await
+    }
+
+    /// Approves and activates a submitted launch.
+    async fn on(launch: Launch) -> Self {
         assert_eq!(launch.approve(1).await, 200);
         assert_eq!(launch.activate(1, json!(["Internal"])).await.0, 200);
         let (campaign, reference) =

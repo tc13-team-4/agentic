@@ -333,10 +333,34 @@ async fn only_a_fully_rejected_screening_closes_and_it_must_stay_so_until_closur
     // A reopened application blocks the closure and hides the inbox items.
     assert_eq!(c.screen("CV-0303", "shortlisted").await, 200);
     assert_eq!(c.close(hr, 1).await.0, 422);
+
+    // An assessor still assigned to an application loses it with the closure.
+    let api = c.active.api();
+    let assessor = api.account("assessor").await;
+    let documents = format!(
+        "/v1/applications/{}/documents/{}",
+        c.apps[0].1,
+        sqlx::query_scalar::<_, Uuid>(
+            "insert into doxa.application_assignments(application_id, account_id, ends_at)
+            values ($1, $2, now() + interval '1 hour')
+            returning (select d.id from doxa.application_documents d where d.application_id = $1)",
+        )
+        .bind(c.apps[0].1)
+        .bind(assessor)
+        .fetch_one(&api.0.db)
+        .await
+        .unwrap()
+    );
+    assert_eq!(get(api, assessor, &documents).await.0, 200);
     assert!(c.tasks(hr).await.is_empty());
     assert_eq!(c.screen("CV-0303", "rejected").await, 200);
     assert_eq!(c.tasks(hr).await, ["close"]);
     assert_eq!(c.close(hr, 1).await.0, 200);
+    assert_eq!(get(api, assessor, &documents).await.0, 404);
+    let ended = "select count(*) from doxa.audit_events e
+        join doxa.audit_events s on s.id = e.source_event_id and s.action = 'campaign.closed'
+        where e.campaign_id = $1 and e.action = 'application_assignment.ended'";
+    assert_eq!(count(api, ended, c.active.campaign).await, 1);
 
     // Closed: no more screening and no new applications.
     assert_eq!(c.screen("CV-0301", "shortlisted").await, 409);

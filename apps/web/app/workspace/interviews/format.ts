@@ -18,6 +18,12 @@ export const date = new Intl.DateTimeFormat("en-GB", {
   timeZone: zone,
 });
 
+export const moment = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: zone,
+});
+
 export const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export function slotLabel(slot: { starts_at: string; ends_at: string }) {
@@ -26,6 +32,26 @@ export function slotLabel(slot: { starts_at: string; ends_at: string }) {
 }
 
 export const formats = { in_person: "In person", video: "Video" } as const;
+
+export const sessionKinds = {
+  interview: "Interview",
+  practical_test: "Practical test",
+  role_play: "Role-play",
+} as const;
+
+/** "Average 4.5 of 5 over 2 rated criteria, 1 N/A". Missing answers are neither. */
+export function averageLabel({
+  mean,
+  answers,
+}: components["schemas"]["Evaluation"]) {
+  const rated = answers.filter((a) => a.rating).length;
+  const skipped = answers.filter((a) => a.not_applicable).length;
+  const average =
+    mean == null
+      ? "No average, nothing is rated"
+      : `Average ${mean} of 5 over ${rated} rated ${rated === 1 ? "criterion" : "criteria"}`;
+  return average + (skipped ? `, ${skipped} N/A` : "");
+}
 
 /** Adds days to a YYYY-MM-DD date. */
 export function shift(on: string, days: number) {

@@ -1,0 +1,89 @@
+.evaluation,
+.evaluation-report {
+  max-width: 760px;
+  margin-top: 24px;
+}
+.evaluation {
+  display: grid;
+  gap: 28px;
+}
+.evaluation > section {
+  display: grid;
+  gap: 12px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+.evaluation h2,
+.evaluation-reports h2 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.evaluation h2 + p {
+  margin-top: -8px;
+}
+.evaluation fieldset {
+  min-width: 0;
+  font-size: 14px;
+}
+.evaluation legend {
+  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.evaluation fieldset label {
+  display: grid;
+  grid-template-columns: 16px 32px 1fr;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 0;
+}
+.evaluation fieldset label span {
+  overflow-wrap: anywhere;
+}
+.evaluation-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+.evaluation .evaluation-kinds label {
+  display: flex;
+}
+.evaluation-summary {
+  font-size: 14px;
+}
+.evaluation-summary li + li {
+  margin-top: 4px;
+}
+.evaluation-summary a {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.evaluation-summary a:hover {
+  text-decoration: underline;
+}
+.evaluation-report dl > div {
+  display: grid;
+  gap: 4px;
+  margin-top: 20px;
+  font-size: 14px;
+}
+.evaluation-report dt {
+  font-weight: 600;
+}
+.evaluation-report dd {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.evaluation-report dt + dd:not(:last-child) {
+  color: var(--muted);
+}
+.evaluation-reports section + section {
+  margin-top: 32px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+.evaluation-reports .evaluation-report {
+  margin-top: 8px;
+}

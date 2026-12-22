@@ -20,17 +20,21 @@
 //!   time in [`appointments`], which also resizes the assignment window.
 //! - `doxa.interview_times` lists when an interview may still take place: its
 //!   active appointment and any open offers. "Outstanding evaluations" counts
-//!   confirmed interviews whose last such time has ended.
+//!   confirmed interviews whose last such time has ended without a submitted
+//!   report. See [`evaluations`], and [`access`] for ending an assignment.
+pub(crate) mod access;
 pub(crate) mod appointments;
+pub(crate) mod assignments;
+pub(crate) mod evaluations;
 pub(crate) mod expertise;
 
 use crate::{
     AppState, Identity, Role,
-    applications::DocumentKind,
     audit::{self, AuditCategory, NewEvent, ProfileAt},
     staffing::key,
 };
 use appointments::{Appointment, AppointmentStatus, TimeRequest};
+use assignments::my_interviews;
 use axum::{
     Json, Router,
     extract::{Path, Query, State, rejection::JsonRejection},
@@ -293,132 +297,6 @@ async fn load(db: &mut PgConnection, ids: &[Uuid]) -> Result<Vec<Interview>, Sta
 }
 
 // ---------------------------------------------------------------------------
-// The assessor's interviews
-
-#[derive(Serialize, ToSchema)]
-pub(crate) struct RubricCriterion {
-    criterion: String,
-    method: String,
-    /// Guidance for scores 1 to 5.
-    anchors: Vec<String>,
-}
-
-#[derive(Deserialize)]
-struct RubricRow {
-    skill: String,
-    criterion: String,
-    method: String,
-    anchors: Vec<String>,
-}
-
-#[derive(Clone, Serialize, sqlx::FromRow, ToSchema)]
-pub(crate) struct AssignedDocument {
-    id: Uuid,
-    #[serde(skip)]
-    application_id: Uuid,
-    kind: DocumentKind,
-    name: String,
-    /// A file is stored and can be opened.
-    available: bool,
-}
-
-#[derive(Serialize, ToSchema)]
-pub(crate) struct Assignment {
-    interview: Interview,
-    /// The assessor can open the documents now.
-    active: bool,
-    /// The rubric criteria for this skill, from the interview's profile version.
-    criteria: Vec<RubricCriterion>,
-    /// Listed only while the assignment is active.
-    documents: Vec<AssignedDocument>,
-}
-
-/// The caller's confirmed interviews, earliest first. Assessors only. Proposals
-/// and other assessors' interviews are never listed.
-#[utoipa::path(get, path = "/v1/me/interviews", responses((status = 200, body = [Assignment]), (status = 401), (status = 403), (status = 503)))]
-pub(crate) async fn my_interviews(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Result<Json<Vec<Assignment>>, StatusCode> {
-    let user = signed_in(&state, &headers, Role::Assessor).await?;
-    let mut db = state.db.acquire().await.map_err(unavailable)?;
-    #[derive(sqlx::FromRow)]
-    struct Access {
-        id: Uuid,
-        application_id: Uuid,
-        skill_key: String,
-        active: bool,
-        rubric: Jsonb<Vec<RubricRow>>,
-    }
-    let access: Vec<Access> = sqlx::query_as(
-        "select i.id, i.application_id, i.skill_key,
-            g.revoked_at is null and now() >= g.starts_at and now() < g.ends_at as active,
-            k.rubric
-        from doxa.interviews i
-        join doxa.application_assignments g on g.id = i.assignment_id
-        join doxa.applications p on p.id = i.application_id
-        join doxa.campaigns c on c.id = p.campaign_id
-        join doxa.launch_packages k on (k.request_id, k.revision) = (c.request_id, i.profile_version)
-        where i.assessor_id = $1 and i.status = 'confirmed' and g.account_id = $1",
-    )
-    .bind(user.id)
-    .fetch_all(&mut *db)
-    .await
-    .map_err(unavailable)?;
-    let ids: Vec<Uuid> = access.iter().map(|a| a.id).collect();
-    let open: Vec<Uuid> = access
-        .iter()
-        .filter(|a| a.active)
-        .map(|a| a.application_id)
-        .collect();
-    let documents: Vec<AssignedDocument> = sqlx::query_as(
-        "select d.id, d.application_id, d.kind, d.name, d.sha256 is not null as available
-        from doxa.application_documents d where d.application_id = any($1)
-        order by d.kind, d.name",
-    )
-    .bind(&open)
-    .fetch_all(&mut *db)
-    .await
-    .map_err(unavailable)?;
-    let mut access: HashMap<Uuid, Access> = access.into_iter().map(|a| (a.id, a)).collect();
-    let interviews = load(&mut db, &ids).await?;
-    Ok(Json(
-        interviews
-            .into_iter()
-            .filter_map(|interview| {
-                let a = access.remove(&interview.id)?;
-                let documents = if a.active {
-                    documents
-                        .iter()
-                        .filter(|d| d.application_id == a.application_id)
-                        .cloned()
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-                let criteria = a
-                    .rubric
-                    .0
-                    .into_iter()
-                    .filter(|r| key(&r.skill) == a.skill_key)
-                    .map(|r| RubricCriterion {
-                        criterion: r.criterion,
-                        method: r.method,
-                        anchors: r.anchors,
-                    })
-                    .collect();
-                Some(Assignment {
-                    interview,
-                    active: a.active,
-                    criteria,
-                    documents,
-                })
-            })
-            .collect(),
-    ))
-}
-
-// ---------------------------------------------------------------------------
 // The coordinator's weekly schedule
 
 #[derive(Deserialize, IntoParams)]
@@ -481,7 +359,7 @@ pub(crate) struct Schedule {
     /// Confirmed interviews with an appointment or an open offer in this week.
     confirmed: Vec<Interview>,
     /// Confirmed interviews whose appointment, or every offered slot, has ended,
-    /// with no evaluation yet.
+    /// with no submitted evaluation.
     outstanding: Vec<Interview>,
     /// Every assessor, for choosing one per interview.
     assessors: Vec<AssessorOption>,
@@ -579,7 +457,9 @@ pub(crate) async fn schedule(
                 and t.starts_at < ($1::date + 7)::timestamp at time zone 'Africa/Algiers'
                 and t.ends_at > $1::date::timestamp at time zone 'Africa/Algiers'),
             coalesce(i.status = 'confirmed' and (select max(t.ends_at)
-              from doxa.interview_times t where t.interview_id = i.id) < now(), false)
+              from doxa.interview_times t where t.interview_id = i.id) < now()
+              and not exists (select from doxa.evaluations v
+                where v.interview_id = i.id and v.submitted_event_id is not null), false)
         from doxa.interviews i join doxa.applications p on p.id = i.application_id
         where i.status in ('proposed', 'confirmed') and ($2::uuid is null or p.campaign_id = $2)",
     )
@@ -1088,4 +968,5 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/v1/interviews/{id}", delete(discard))
         .route("/v1/campaigns/{id}/interviews", post(propose))
         .merge(appointments::routes())
+        .merge(evaluations::routes())
 }

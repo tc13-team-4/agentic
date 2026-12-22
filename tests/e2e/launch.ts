@@ -17,9 +17,12 @@ export async function call(
   });
 }
 
-const criterion = (skill: string) => ({
+export const criterion = (
+  skill: string,
+  text = "Explain a renewal in " + skill,
+) => ({
   skill,
-  criterion: "Explain a renewal in " + skill,
+  criterion: text,
   method: "Interview",
   anchors: ["None", "Partial", "Clear", "Detailed", "Persuasive"],
 });
@@ -31,6 +34,7 @@ export async function preparedLaunch(
   hr: Page,
   recruiter: Page,
   skills = ["French"],
+  rubric = skills.map((skill) => criterion(skill)),
 ) {
   const id = crypto.randomUUID();
   const path = "staffing-requests/" + id;
@@ -86,12 +90,7 @@ export async function preparedLaunch(
         },
       },
     ],
-    [
-      manager,
-      "PUT",
-      "/preparation",
-      { version: 0, submit: true, rubric: skills.map(criterion) },
-    ],
+    [manager, "PUT", "/preparation", { version: 0, submit: true, rubric }],
   ];
   for (const [page, method, suffix, body] of steps)
     expect((await call(page, method, path + suffix, body)).status()).toBe(200);

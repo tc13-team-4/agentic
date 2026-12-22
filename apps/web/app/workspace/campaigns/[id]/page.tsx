@@ -16,6 +16,7 @@ import {
   UnavailableApplication,
   shownDocument,
 } from "./application-panel";
+import { EvaluationList } from "./evaluation-list";
 import { EvidenceSearch } from "./evidence";
 import { readCitation } from "./evidence-search";
 import { stage } from "./labels";
@@ -118,6 +119,15 @@ export default async function CampaignApplicationsPage({
         )
       : null;
   const inquiries = asking && "data" in asking ? asking.data : null;
+  const evaluated =
+    selected?.application.status === "forwarded" && view === "split"
+      ? await read(
+          api.GET("/v1/applications/{id}/evaluations", {
+            params: { path: { id: selected.application.id } },
+          }),
+        )
+      : null;
+  const evaluations = evaluated && "data" in evaluated ? evaluated.data : [];
   const me = await identity();
   const recruiter =
     typeof me === "object" && me?.role === "recruiter" && !campaign.closed_at;
@@ -328,6 +338,10 @@ export default async function CampaignApplicationsPage({
                       select={(doc) => to({ doc })}
                       citation={citation}
                     >
+                      <EvaluationList
+                        application={selected.application.id}
+                        evaluations={evaluations}
+                      />
                       {inquiries && (
                         <InquiryCell
                           application={selected.application.id}

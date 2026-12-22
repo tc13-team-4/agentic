@@ -4,6 +4,8 @@ use chrono::{Datelike, Duration, NaiveTime, Utc};
 
 #[path = "interviews/appointments_tests.rs"]
 mod appointments;
+#[path = "interviews/evaluations_tests.rs"]
+mod evaluations;
 
 /// An active campaign (essential skills French and English) with three imported
 /// applications. CV-0301 and CV-0302 are forwarded, CV-0303 is only received.
@@ -18,7 +20,10 @@ struct Planning {
 
 impl Planning {
     async fn start() -> Self {
-        let active = Active::start().await;
+        Self::on(Active::start().await).await
+    }
+
+    async fn on(active: Active) -> Self {
         let mut f = Fixture::new(false);
         for id in ["CV-0301", "CV-0302", "CV-0303"] {
             let bytes = pdf(id, "interviews");

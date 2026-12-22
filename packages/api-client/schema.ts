@@ -85,6 +85,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/applications/{id}/evaluations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The submitted reports on one application, for HR and the campaign's
+         *     recruiter. Drafts are never listed, and another campaign's application is 404.
+         */
+        get: operations["application_evaluations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/audit/campaigns": {
         parameters: {
             query?: never;
@@ -545,6 +565,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/interviews/{id}/evaluation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The form of the caller's own interview, with their draft or their submitted
+         *     report. Assessors only. Another assessor's interview is 404, and so is a
+         *     draft whose assignment was ended.
+         */
+        get: operations["read_evaluation"];
+        /**
+         * Saves the caller's draft. An outdated version gets 409, unless it repeats
+         *     the save that made the current one. A submitted report gets 409. Assessors only.
+         */
+        put: operations["save_evaluation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/interviews/{id}/evaluation/submission": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submits the caller's saved draft, once. Missing answers get 422 with the
+         *     list. An outdated version, a report already submitted, or an interview whose
+         *     confirmed time has not started gets 409. The report is then final and the
+         *     assessor's access to the application ends. Assessors only.
+         */
+        post: operations["submit_evaluation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/interviews/{id}/offers": {
         parameters: {
             query?: never;
@@ -844,6 +911,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AnswerInput: {
+            criterion_id: string;
+            not_applicable: boolean;
+            /** @description Up to 4000 characters. */
+            observations: string;
+            /**
+             * Format: int32
+             * @description 1 to 5, and never with `not_applicable`.
+             */
+            rating?: number | null;
+        };
         Application: {
             /** @description Set only for a known candidate account. */
             candidate?: string | null;
@@ -937,10 +1015,13 @@ export interface components {
         Assignment: {
             /** @description The assessor can open the documents now. */
             active: boolean;
+            /** @description The assessor can still save and submit the evaluation. */
+            can_evaluate: boolean;
             /** @description The rubric criteria for this skill, from the interview's profile version. */
             criteria: components["schemas"]["RubricCriterion"][];
             /** @description Listed only while the assignment is active. */
             documents: components["schemas"]["AssignedDocument"][];
+            evaluation?: null | components["schemas"]["EvaluationProgress"];
             interview: components["schemas"]["Interview"];
         };
         AuditActor: {
@@ -1209,6 +1290,16 @@ export interface components {
             method: components["schemas"]["Method"];
             skill: string;
         };
+        CriterionAnswer: {
+            criterion: components["schemas"]["RubricCriterion"];
+            not_applicable: boolean;
+            observations: string;
+            /**
+             * Format: int32
+             * @description 1 to 5. Missing without a rating unless `not_applicable` is set.
+             */
+            rating?: number | null;
+        };
         Document: {
             /** @description A file is stored and can be opened. */
             available: boolean;
@@ -1224,6 +1315,52 @@ export interface components {
         };
         /** @enum {string} */
         DocumentKind: "cv" | "supporting";
+        Evaluation: {
+            /** @description One per criterion of the interview's skill, in rubric order. */
+            answers: components["schemas"]["CriterionAnswer"][];
+            exercise_result: string;
+            interview: components["schemas"]["Interview"];
+            kind?: null | components["schemas"]["SessionKind"];
+            /**
+             * Format: double
+             * @description The mean of the ratings, to two decimals. Missing when nothing is rated.
+             */
+            mean?: number | null;
+            /** @description What the report still needs before it can be submitted. */
+            missing: components["schemas"]["MissingAnswer"][];
+            /** @description The confirmed time has started. A report cannot be submitted before. */
+            started: boolean;
+            /** Format: date-time */
+            submitted_at?: string | null;
+            /** Format: date-time */
+            updated_at?: string | null;
+            /**
+             * Format: int32
+             * @description 0 until the first save. Send it back with the next one.
+             */
+            version: number;
+        };
+        EvaluationInput: {
+            /** @description At most one per criterion. A criterion left out is saved as missing. */
+            answers: components["schemas"]["AnswerInput"][];
+            /** @description Up to 4000 characters. */
+            exercise_result: string;
+            kind?: null | components["schemas"]["SessionKind"];
+            /**
+             * Format: int32
+             * @description The version this draft started from.
+             */
+            version: number;
+        };
+        EvaluationProgress: {
+            /**
+             * Format: date-time
+             * @description Missing while the report is a draft.
+             */
+            submitted_at?: string | null;
+            /** Format: date-time */
+            updated_at: string;
+        };
         EvidenceQuery: {
             /**
              * Format: uuid
@@ -1346,6 +1483,9 @@ export interface components {
             revision: number;
             /** Format: date-time */
             since: string;
+        };
+        IncompleteEvaluation: {
+            missing: components["schemas"]["MissingAnswer"][];
         };
         Inquiry: {
             /** Format: uuid */
@@ -1549,6 +1689,13 @@ export interface components {
         };
         /** @enum {string} */
         Method: "Interview" | "Role-play" | "Case study" | "Work sample" | "Technical test";
+        MissingAnswer: {
+            /** @description The criterion, for a missing rating or observation. */
+            criterion_id?: string | null;
+            field: components["schemas"]["MissingField"];
+        };
+        /** @enum {string} */
+        MissingField: "kind" | "exercise_result" | "rating" | "observations";
         NoHireApproval: {
             /** Format: date-time */
             at: string;
@@ -1698,6 +1845,8 @@ export interface components {
             /** @description Guidance for scores 1 to 5. */
             anchors: string[];
             criterion: string;
+            /** @description The same in every profile version that keeps the criterion unchanged. */
+            id: string;
             method: string;
         };
         SaveDraft: {
@@ -1727,7 +1876,7 @@ export interface components {
             ends_on: string;
             /**
              * @description Confirmed interviews whose appointment, or every offered slot, has ended,
-             *     with no evaluation yet.
+             *     with no submitted evaluation.
              */
             outstanding: components["schemas"]["Interview"][];
             /** @description Proposals waiting for the coordinator's confirmation, any week. */
@@ -1865,6 +2014,8 @@ export interface components {
             vector: number[];
         };
         /** @enum {string} */
+        SessionKind: "interview" | "practical_test" | "role_play";
+        /** @enum {string} */
         SkipReason: "not_shortlisted" | "already_forwarded" | "incomplete" | "not_found";
         Slot: {
             /** Format: date-time */
@@ -1944,6 +2095,13 @@ export interface components {
             /** Format: date-time */
             submitted_at: string;
             submitted_by: string;
+        };
+        SubmissionInput: {
+            /**
+             * Format: int32
+             * @description The saved version to submit.
+             */
+            version: number;
         };
         SubmitDraft: {
             /** Format: int32 */
@@ -2259,6 +2417,51 @@ export interface operations {
                 content?: never;
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    application_evaluations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Evaluation"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3611,6 +3814,187 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CandidateInterview"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_evaluation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Evaluation"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    save_evaluation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvaluationInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Evaluation"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    submit_evaluation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmissionInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Evaluation"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncompleteEvaluation"];
                 };
             };
             503: {

@@ -5,6 +5,7 @@ import { connection } from "../../session";
 
 export type Invitation = components["schemas"]["InvitationInput"];
 export type ExpertiseInput = components["schemas"]["ExpertiseInput"];
+type EvaluationInput = components["schemas"]["EvaluationInput"];
 type Reply<T> = { data?: T; error?: string };
 
 const unavailable = "Doxa is unavailable. Try again shortly.";
@@ -155,6 +156,49 @@ export async function requestTime(interview: string, message: string) {
         headers,
         params: { path: { id: interview } },
         body: { message },
+      }),
+  );
+}
+
+const evaluating = {
+  403: "Only the assigned assessor can evaluate this interview.",
+  404: "Your assignment has ended, so this evaluation is closed.",
+};
+
+/** Saves the assessor's draft over the version it started from. */
+export async function saveEvaluation(
+  interview: string,
+  input: EvaluationInput,
+) {
+  return send(
+    [interview],
+    {
+      ...evaluating,
+      409: "This evaluation was changed in another window. Copy your last edit, then reload the page.",
+      422: "An answer could not be saved. Reload the page and try again.",
+    },
+    ({ api, headers }) =>
+      api.PUT("/v1/interviews/{id}/evaluation", {
+        headers,
+        params: { path: { id: interview } },
+        body: input,
+      }),
+  );
+}
+
+export async function submitEvaluation(interview: string, version: number) {
+  return send(
+    [interview],
+    {
+      ...evaluating,
+      409: "This evaluation changed or was already submitted. Reload the page.",
+      422: "Complete the missing answers before you submit.",
+    },
+    ({ api, headers }) =>
+      api.POST("/v1/interviews/{id}/evaluation/submission", {
+        headers,
+        params: { path: { id: interview } },
+        body: { version },
       }),
   );
 }

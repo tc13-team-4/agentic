@@ -17,7 +17,7 @@ use std::path::PathBuf;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-async fn post(api: &super::Api, user: Uuid, path: &str, body: Value) -> (u16, Value) {
+pub(super) async fn post(api: &super::Api, user: Uuid, path: &str, body: Value) -> (u16, Value) {
     let request = Request::post(path)
         .header(AUTHORIZATION, format!("Bearer {user}"))
         .header(CONTENT_TYPE, "application/json")
@@ -40,7 +40,7 @@ fn axis(n: usize) -> Vec<f32> {
 }
 
 /// Stores passages as the indexer would, for a document imported by the test.
-async fn put(db: &PgPool, document: Uuid, passages: &[(i32, &str, &str, usize)]) {
+pub(super) async fn put(db: &PgPool, document: Uuid, passages: &[(i32, &str, &str, usize)]) {
     sqlx::query(
         "insert into doxa.evidence_documents(document_id, sha256, pipeline, status, passages)
         select id, sha256, 'test/hash-1', 'indexed', $2 from doxa.application_documents where id = $1",

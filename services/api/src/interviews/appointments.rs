@@ -15,8 +15,8 @@
 //!   before inserting one, so that a race ends in a constraint error and not in
 //!   a deadlock, and map that error with [`booked`].
 //! - Every change to an interview's time starts with [`lock`], which serializes
-//!   it, and ends with [`fit_access`], which keeps the assessor's document access
-//!   until three days after the last time the interview may take place.
+//!   it, and ends with `access::fit_access`, which keeps the assessor's document
+//!   access until three days after the last time the interview may take place.
 //! - New offers replace the open ones. A current appointment stays active until
 //!   the candidate confirms another time, so nobody loses a time by asking.
 //!   Offering times over a current appointment without a request is a move
@@ -26,7 +26,7 @@
 //!   are recorded on the interview, not on the application, so they never reach the candidate timeline. The candidate's
 //!   message stays out of the audit log.
 use super::{
-    EVALUATION_DAYS, Interview, InterviewFormat, TAKEN, json, load, offer_slots, signed_in,
+    Interview, InterviewFormat, TAKEN, access::fit_access, json, load, offer_slots, signed_in,
     unavailable, valid_slots,
 };
 use crate::{
@@ -386,24 +386,6 @@ fn booked(error: sqlx::Error) -> StatusCode {
     }
 }
 
-/// Ends the assessor's document access three days after the last time the
-/// interview may still take place.
-async fn fit_access(db: &mut PgConnection, interview: Uuid) -> Result<(), StatusCode> {
-    sqlx::query(
-        "update doxa.application_assignments g
-        set ends_at = t.last_end + make_interval(days => $2)
-        from doxa.interviews i, (select max(ends_at) as last_end from doxa.interview_times
-          where interview_id = $1) t
-        where i.id = $1 and g.id = i.assignment_id",
-    )
-    .bind(interview)
-    .bind(EVALUATION_DAYS as i32)
-    .execute(db)
-    .await
-    .map_err(unavailable)?;
-    Ok(())
-}
-
 async fn withdraw_offers(db: &mut PgConnection, interview: Uuid) -> Result<(), StatusCode> {
     sqlx::query(
         "update doxa.interview_slots set withdrawn_at = now()
@@ -431,6 +413,16 @@ async fn resolve_request(
     .await
     .map_err(unavailable)?;
     Ok(())
+}
+
+/// Closes the open offers and the open request, once the time is final.
+pub(super) async fn settle(
+    db: &mut PgConnection,
+    interview: Uuid,
+    event: i64,
+) -> Result<(), StatusCode> {
+    withdraw_offers(db, interview).await?;
+    resolve_request(db, interview, event).await
 }
 
 async fn record(
@@ -543,8 +535,7 @@ async fn book(
     .execute(&mut *db)
     .await
     .map_err(booked)?;
-    withdraw_offers(db, interview.id).await?;
-    resolve_request(db, interview.id, event).await?;
+    settle(db, interview.id, event).await?;
     fit_access(db, interview.id).await
 }
 

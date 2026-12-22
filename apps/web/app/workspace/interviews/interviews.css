@@ -1,4 +1,4 @@
-.interviews section {
+.interviews > section {
   margin-top: 32px;
 }
 .interviews h2 {
@@ -144,11 +144,11 @@
   border-radius: 8px;
   background: var(--surface);
 }
-.interview-card h2 {
+.interview-card h3 {
   font-size: 1.05rem;
   font-weight: 600;
 }
-.interview-card h3 {
+.interview-card h4 {
   font-size: 14px;
   font-weight: 600;
 }
@@ -161,10 +161,10 @@
 .interview-card dt {
   color: var(--muted);
 }
-.interview-card a {
+.interview-card a:not(.secondary) {
   color: var(--accent);
 }
-.interview-card a:hover {
+.interview-card a:not(.secondary):hover {
   text-decoration: underline;
 }
 .expertise-form {
