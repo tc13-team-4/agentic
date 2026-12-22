@@ -11,9 +11,18 @@ import {
   discardInterview,
   proposeInterviews,
 } from "./actions";
-import { applicant, date, formats, hoursLabel, shift } from "./format";
+import { FormatField, LocationField, PreparationField } from "./fields";
+import {
+  applicant,
+  date,
+  formats,
+  fromAlgiers,
+  hoursLabel,
+  shift,
+} from "./format";
 import { OfferButton, TimeRequests } from "./offer";
-import { algiers, SlotFields } from "./slot-fields";
+import PlanForm from "./plan-form";
+import { SlotFields } from "./slot-fields";
 import { Times } from "./times";
 
 type Schedule = components["schemas"]["Schedule"];
@@ -70,6 +79,7 @@ export default function WeeklySchedule({
           </div>
         ))}
       </dl>
+      <PlanForm items={schedule.unscheduled} />
       <UnscheduledList
         items={schedule.unscheduled}
         assessors={schedule.assessors}
@@ -474,7 +484,7 @@ function InviteDialog({
       format,
       location: location.trim(),
       preparation: preparation.trim() || null,
-      slots: slots.map(algiers),
+      slots: slots.map(fromAlgiers),
     }).catch(() => ({ data: undefined, error: unavailable }));
     setBusy(false);
     if (!result.data) return setError(result.error ?? unavailable);
@@ -542,42 +552,14 @@ function InviteDialog({
               required
             />
           </label>
-          <fieldset>
-            <legend>Format</legend>
-            {(Object.keys(formats) as Format[]).map((f) => (
-              <label key={f} className="inline-flex items-center gap-2 mr-4">
-                <input
-                  type="radio"
-                  name="format"
-                  className="size-4 accent-(--accent)"
-                  checked={format === f}
-                  onChange={() => setFormat(f)}
-                />
-                {formats[f]}
-              </label>
-            ))}
-          </fieldset>
-          <label>
-            {format === "video" ? "Meeting link" : "Address"}
-            <input
-              type={format === "video" ? "url" : "text"}
-              placeholder={format === "video" ? "https://" : undefined}
-              maxLength={500}
-              value={location}
-              onChange={(e) => setLocation(e.target.value)}
-              required
-            />
-          </label>
-          <label>
-            Preparation details (optional)
-            <textarea
-              className="review-note"
-              rows={3}
-              maxLength={2000}
-              value={preparation}
-              onChange={(e) => setPreparation(e.target.value)}
-            />
-          </label>
+          <FormatField value={format} change={setFormat} />
+          <LocationField
+            label={format === "video" ? "Meeting link" : "Address"}
+            format={format}
+            value={location}
+            change={setLocation}
+          />
+          <PreparationField value={preparation} change={setPreparation} />
           <SlotFields slots={slots} onChange={setSlots} />
         </fieldset>
         {error && (

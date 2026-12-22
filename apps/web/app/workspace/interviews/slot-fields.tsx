@@ -1,9 +1,5 @@
 "use client";
 
-/** "2026-12-28T10:00" in Algiers, which keeps UTC+1 all year. */
-export const algiers = (local: string) =>
-  new Date(local + ":00+01:00").toISOString();
-
 /** One to ten start times, as `datetime-local` values. */
 export function SlotFields({
   slots,

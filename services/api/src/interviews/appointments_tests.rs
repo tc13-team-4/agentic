@@ -5,7 +5,7 @@ const REQUEST: &str = "Thursday morning would suit me better";
 
 impl Planning {
     /// A new candidate account that owns this application.
-    async fn candidate(&self, source: &str) -> Uuid {
+    pub(super) async fn candidate(&self, source: &str) -> Uuid {
         let user = self.api().account("candidate").await;
         self.link(source, user).await;
         user
@@ -21,7 +21,7 @@ impl Planning {
     }
 
     /// Confirmed interviews for these applications, in the order given.
-    async fn invited(
+    pub(super) async fn invited(
         &self,
         sources: &[&str],
         skill: &str,
@@ -48,7 +48,7 @@ impl Planning {
             .collect()
     }
 
-    async fn choose(&self, user: Uuid, interview: &str, start: &str) -> (u16, Value) {
+    pub(super) async fn choose(&self, user: Uuid, interview: &str, start: &str) -> (u16, Value) {
         let path = format!("/v1/interviews/{interview}/appointment");
         self.call(user, "POST", &path, json!({ "starts_at": start }))
             .await

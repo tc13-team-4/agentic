@@ -21,6 +21,44 @@ const proposed = {
   targetDate: "2099-05-02",
   vacancies: [...draft.vacancies, { location: "Tlemcen", count: "1" }],
 };
+const link = "https://meet.example.test/room";
+const person = (n: number, name: string) => ({
+  id: `44444444-4444-4444-8444-44444444444${n}`,
+  name,
+  booked: n,
+  planned: 1,
+});
+/** One session with Lina, and one that nobody can take. */
+const plan = {
+  campaign: { id, reference: "REC-1", title: "Account Manager" },
+  profile_version: 2,
+  duration_minutes: 45,
+  starts_on: "2099-05-03",
+  ends_on: "2099-05-07",
+  sessions: [
+    {
+      application: { id: other, source_id: "CV-9001", candidate: null },
+      skill: "French",
+      assessor: person(0, "Lina"),
+      starts_at: "2099-05-03T08:00:00Z",
+      ends_at: "2099-05-03T08:45:00Z",
+      available_from: "2099-05-03T08:00:00Z",
+      available_until: "2099-05-03T11:00:00Z",
+      alternatives: [{ assessor: person(1, "Mehdi"), free: true }],
+    },
+  ],
+  blocked: [
+    {
+      application: { id: other, source_id: "CV-9001", candidate: null },
+      skill: "SQL",
+      obstacle: "not_qualified",
+      qualified: [],
+    },
+  ],
+  refused: [],
+  existing: 0,
+  left_out: 0,
+};
 /** A coordinator's week with nothing to plan. */
 const schedule = {
   starts_on: "2026-12-21",
@@ -56,6 +94,8 @@ class World {
   events = 0;
   /** Saves the change but loses the response, as a dropped connection would. */
   loseResponse = false;
+  /** Refuses the plan, as if someone had booked one of its times. */
+  stale = false;
   turns: Turn[] = [];
   status = 200;
   reply: Record<string, unknown> = {};
@@ -129,7 +169,21 @@ const test = base.extend<{ world: World }>({
         return send([]);
       if (req.method === "GET") return send(world.record());
       const write = await json(req);
+      if (req.url === `/v1/campaigns/${id}/interviews/plan`) {
+        const [session] = plan.sessions;
+        const chosen = write.keep?.[0]?.assessor;
+        const other = session.alternatives[0].assessor;
+        return send(
+          chosen === other.id
+            ? { ...plan, sessions: [{ ...session, assessor: other }] }
+            : plan,
+        );
+      }
       world.writes.push(write);
+      if (req.url === `/v1/campaigns/${id}/interviews/plan/confirmation`) {
+        if (world.stale) return res.writeHead(409).end();
+        return send(write.sessions);
+      }
       if (world.role !== "manager") return res.writeHead(403).end();
       if (write.version === world.version) {
         world.version++;
@@ -399,7 +453,7 @@ test("a failed answer keeps the message, and only one assistant is open", async 
 });
 
 test("other roles have no assistant", async ({ page, world }) => {
-  for (const role of ["recruiter", "coordinator", "assessor", "candidate"]) {
+  for (const role of ["recruiter", "assessor", "candidate"]) {
     world.role = role;
     await page.reload();
     await expect(page.getByText("Nassim")).toBeVisible();
@@ -407,6 +461,66 @@ test("other roles have no assistant", async ({ page, world }) => {
       0,
     );
   }
+});
+
+test("a coordinator changes and confirms a plan in the assistant", async ({
+  page,
+  world,
+}) => {
+  world.role = "coordinator";
+  await page.reload();
+  world.answer({
+    message: "This is a plan for Account Manager.",
+    blocks: [
+      {
+        kind: "interview_plan",
+        data: {
+          campaign: id,
+          title: "Account Manager",
+          duration_minutes: 45,
+          starts_on: "2099-05-03",
+          ends_on: "2099-05-07",
+        },
+      },
+    ],
+  });
+  await ask(page, "Plan 45 minute interviews from 3 to 7 May 2099");
+  const card = panel(page).getByRole("region", {
+    name: "Interview plan for Account Manager",
+  });
+  await expect(card.getByRole("table").first()).toContainText("Lina");
+  await expect(card).toContainText("No assessor has declared SQL.");
+  await page.screenshot({ path: test.info().outputPath("plan-card.png") });
+
+  await card.getByRole("button", { name: "Change CV-9001 French" }).click();
+  const dialog = page.getByRole("dialog", { name: /French/ });
+  await dialog.getByLabel("Assessor").selectOption({
+    label: "Mehdi · 2 in this period · free at the proposed time",
+  });
+  await page.screenshot({ path: test.info().outputPath("plan-change.png") });
+  await dialog.getByRole("button", { name: "Apply change" }).click();
+  await expect(dialog).toHaveCount(0);
+  await card.getByLabel("Meeting link for Mehdi").fill(link);
+  // Neither the preview nor the change wrote anything.
+  expect(world.writes).toHaveLength(0);
+
+  world.stale = true;
+  await card.getByRole("button", { name: "Confirm 1 interview" }).click();
+  await expect(card.getByRole("alert")).toContainText(
+    "Nothing was booked or sent.",
+  );
+  world.stale = false;
+  await card.getByRole("button", { name: "Refresh plan" }).click();
+  await card.getByRole("button", { name: "Confirm 1 interview" }).click();
+  await expect(card).toContainText("Interviews confirmed.");
+  await expect(card.getByRole("button")).toHaveCount(0);
+  expect(world.writes.at(-1)).toMatchObject({
+    profile_version: 2,
+    assisted: true,
+    sessions: [
+      { application: other, assessor: person(1, "").id, location: link },
+    ],
+  });
 });
 
 const facts = {
