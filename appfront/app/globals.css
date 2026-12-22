@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+:root {
+  --background: #fdfdfd;
+  --foreground: #002150;
+  --doxa-burgundy: #7a1f3d;
+  --doxa-rose: #bb8e9b;
+  --doxa-navy: #002150;
+  --doxa-white: #fdfdfd;
+  --doxa-blush: #f1e4e7;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-doxa-burgundy: var(--doxa-burgundy);
+  --color-doxa-rose: var(--doxa-rose);
+  --color-doxa-navy: var(--doxa-navy);
+  --color-doxa-white: var(--doxa-white);
+  --color-doxa-blush: var(--doxa-blush);
+  --font-sans: var(--font-nunito), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-petrona), ui-serif, Georgia, serif;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
