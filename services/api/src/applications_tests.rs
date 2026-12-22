@@ -18,6 +18,8 @@ use uuid::Uuid;
 mod browse;
 #[path = "evidence_tests.rs"]
 mod evidence;
+#[path = "applications/screening_tests.rs"]
+mod screening;
 
 /// An active campaign with its own recruiter and HR director.
 struct Active {
@@ -151,6 +153,11 @@ async fn count(api: &Api, sql: &str, campaign: Uuid) -> i64 {
         .await
         .unwrap()
 }
+
+#[path = "applications/inquiry_tests.rs"]
+mod inquiry;
+#[path = "interviews_tests.rs"]
+mod interviews;
 
 fn ids(list: &[String]) -> Vec<&str> {
     list.iter().map(String::as_str).collect()
@@ -392,7 +399,9 @@ async fn documents_open_only_for_their_campaign_readers_and_active_assignments()
         (a.launch.recruiter, url(&app_b, &doc_b), 404),
         (a.launch.recruiter, url(&app_a, &doc_b), 404),
         (b.launch.recruiter, url(&app_a, &doc_a), 404),
-        (api.account("manager").await, url(&app_a, &doc_a), 403),
+        // A manager without a question addressed to them gets nothing either.
+        (api.account("manager").await, url(&app_a, &doc_a), 404),
+        // Another candidate gets nothing either.
         (api.account("candidate").await, url(&app_a, &doc_a), 404),
         (api.account("coordinator").await, url(&app_a, &doc_a), 403),
     ] {
@@ -452,3 +461,6 @@ async fn documents_open_only_for_their_campaign_readers_and_active_assignments()
 
 #[path = "candidate_tests.rs"]
 mod candidate;
+
+#[path = "closure_tests.rs"]
+mod closure;

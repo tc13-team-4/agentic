@@ -14,6 +14,7 @@ import Sidebar from "./sidebar";
 import Requests from "./staffing/requests";
 import AuditLink from "./audit/nav-link";
 import CampaignsLink from "./campaigns/nav-link";
+import ExpertiseLink from "./interviews/nav-link";
 import { SubmittedRequests } from "./staffing/records";
 import type { Result, StaffingRecord, StaffingSummary } from "./staffing/store";
 import CommandPalette from "./commands/command-palette";
@@ -46,7 +47,8 @@ export default function WorkspaceView({
   commands?: () => Promise<Loaded>;
   /** The signed-in account ID when the assistant is available. */
   assistant?: string;
-  /** The candidate's own applications. */
+  /** The role's own home: the candidate's applications, the coordinator's
+   * schedule or the assessor's interviews. */
   portal?: React.ReactNode;
 }) {
   const { label, title, Icon, empty, note } = roles[user.role];
@@ -109,6 +111,11 @@ export default function WorkspaceView({
       {(user.role === "hr" || user.role === "recruiter") && (
         <CampaignsLink current={pathname.startsWith("/workspace/campaigns")} />
       )}
+      {user.role === "assessor" && (
+        <ExpertiseLink
+          current={pathname === "/workspace/interviews/expertise"}
+        />
+      )}
     </nav>
   );
   return (
@@ -158,7 +165,7 @@ export default function WorkspaceView({
             role={user.role}
             records={requests ?? null}
           />
-        ) : candidate && portal ? (
+        ) : portal ? (
           portal
         ) : (
           <div className="work">

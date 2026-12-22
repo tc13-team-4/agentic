@@ -3,6 +3,8 @@
 //! alone, after checking access again on each request.
 pub mod browse;
 pub mod import;
+pub(crate) mod inquiry;
+pub mod screening;
 
 use crate::{
     AppState, Identity, Role,
@@ -49,6 +51,8 @@ pub(crate) struct CampaignSummary {
     profile_version: i32,
     applications: i64,
     incomplete: i64,
+    /// Set once the campaign closed. A closed campaign is not active.
+    closed_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -58,11 +62,16 @@ pub(crate) struct CampaignApplications {
     applications: Vec<Application>,
 }
 
-#[derive(Clone, Copy, Serialize, sqlx::Type, ToSchema)]
+#[derive(Clone, Copy, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "lowercase")]
 #[sqlx(type_name = "text", rename_all = "lowercase")]
 pub(crate) enum ApplicationStatus {
     Received,
+    Deferred,
+    Shortlisted,
+    Rejected,
+    /// Sent to evaluation. Screening is over.
+    Forwarded,
 }
 
 #[derive(Clone, Serialize, sqlx::FromRow, ToSchema)]
@@ -75,6 +84,10 @@ pub(crate) struct Application {
     /// The profile version it was received under.
     profile_version: i32,
     status: ApplicationStatus,
+    /// Send it back with a screening decision.
+    screening_version: i32,
+    /// The campaign's version at the latest screening decision.
+    screened_under: Option<i32>,
     received_at: DateTime<Utc>,
     incomplete: bool,
     #[sqlx(skip)]
@@ -130,7 +143,7 @@ async fn summaries(
     campaign: Option<Uuid>,
 ) -> Result<Vec<CampaignSummary>, StatusCode> {
     sqlx::query_as(&format!(
-        "select c.id, c.reference, c.title, c.profile_version,
+        "select c.id, c.reference, c.title, c.profile_version, c.closed_at,
             (select count(*) from doxa.applications p where p.campaign_id = c.id) as applications,
             (select count(*) from doxa.applications p where p.campaign_id = c.id
               and {INCOMPLETE}) as incomplete
@@ -145,7 +158,7 @@ async fn summaries(
     .map_err(unavailable)
 }
 
-/// Active campaigns whose applications the caller can open.
+/// Active and closed campaigns whose applications the caller can open.
 #[utoipa::path(get, path = "/v1/campaigns", responses((status = 200, body = [CampaignSummary]), (status = 401), (status = 403), (status = 503)))]
 pub(crate) async fn list_campaigns(
     State(state): State<AppState>,
@@ -169,6 +182,8 @@ pub(crate) async fn campaign_applications(
         .ok_or(StatusCode::NOT_FOUND)?;
     let mut applications: Vec<Application> = sqlx::query_as(&format!(
         "select p.id, p.source_id, a.display_name as candidate, p.profile_version, p.status,
+            p.screening_version, (select d.profile_version from doxa.screening_decisions d
+              where d.application_id = p.id order by d.sequence desc limit 1) as screened_under,
             e.occurred_at as received_at, {INCOMPLETE} as incomplete
         from doxa.applications p
         join doxa.audit_events e on e.id = p.event_id
@@ -219,7 +234,9 @@ struct Opened {
 
 /// Returns one stored document. Access is checked on every request: HR, the
 /// campaign's recruiter, an assessor during an active assignment to this
-/// application, or the candidate whose application it is. Anything else gets 404 and no content. Each opening is audited.
+/// application, a manager while a question about it waits for their reply,
+/// or the candidate whose application it is. Anything else gets 404 and no
+/// content. Each opening is audited.
 #[utoipa::path(get, path = "/v1/applications/{application}/documents/{document}", params(("application" = Uuid, Path), ("document" = Uuid, Path)), responses((status = 200, content_type = "application/pdf", body = Vec<u8>), (status = 401), (status = 403), (status = 404), (status = 503)))]
 pub(crate) async fn open_document(
     State(state): State<AppState>,
@@ -229,12 +246,12 @@ pub(crate) async fn open_document(
     let Json(user) = state.identity(&headers, None).await?;
     if !matches!(
         user.role,
-        Role::Hr | Role::Recruiter | Role::Assessor | Role::Candidate
+        Role::Hr | Role::Recruiter | Role::Assessor | Role::Manager | Role::Candidate
     ) {
         return Err(StatusCode::FORBIDDEN);
     }
     let mut tx = state.db.begin().await.map_err(unavailable)?;
-    let opened: Opened = sqlx::query_as(
+    let opened: Opened = sqlx::query_as(&format!(
         "select d.name, d.kind, f.content, p.campaign_id, p.profile_version, p.source_id,
             p.event_id
         from doxa.application_documents d
@@ -246,19 +263,22 @@ pub(crate) async fn open_document(
         where d.id = $2 and d.application_id = $1 and case $4
           when 'hr' then true
           when 'recruiter' then k.posting_by = $3
+          when 'manager' then {}
           when 'candidate' then p.candidate_id = $3
           else exists (
             select from doxa.application_assignments g
             where g.application_id = p.id and g.account_id = $3 and g.revoked_at is null
               and now() >= g.starts_at and now() < g.ends_at)
         end",
-    )
+        inquiry::MANAGER_DOCUMENTS
+    ))
     .bind(application)
     .bind(document)
     .bind(user.id)
     .bind(match user.role {
         Role::Hr => "hr",
         Role::Recruiter => "recruiter",
+        Role::Manager => "manager",
         Role::Candidate => "candidate",
         _ => "assessor",
     })

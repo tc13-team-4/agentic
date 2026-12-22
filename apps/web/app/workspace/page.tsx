@@ -19,6 +19,10 @@ import { loadCommands } from "./commands/load";
 import { canOpenView } from "./view";
 import { myApplications } from "./candidate/load";
 import CandidatePortal from "./candidate/portal";
+import { loadSchedule, myInterviews } from "./interviews/load";
+import WeeklySchedule from "./interviews/schedule";
+import Assignments from "./interviews/assignments";
+import { CampaignFailure } from "./campaigns/failure";
 
 export default async function Workspace({
   searchParams,
@@ -27,9 +31,10 @@ export default async function Workspace({
     view?: string | string[];
     request?: string | string[];
     preparation?: string | string[];
+    week?: string | string[];
   }>;
 }) {
-  const { view, request, preparation } = await searchParams;
+  const { view, request, preparation, week } = await searchParams;
   const user = await identity();
   if (!user) redirect("/?error=expired");
   const logout = (
@@ -117,12 +122,21 @@ export default async function Workspace({
       ? await staffingRequests()
       : undefined;
   const portal =
-    role === "candidate" ? (
+    view !== undefined ? undefined : role === "candidate" ? (
       <CandidatePortal
         title={roles.candidate.title}
         empty={roles.candidate.empty}
         note={roles.candidate.note}
         applications={await myApplications()}
+      />
+    ) : role === "coordinator" ? (
+      await schedule(typeof week === "string" ? week : undefined)
+    ) : role === "assessor" ? (
+      <Assignments
+        title={roles.assessor.title}
+        empty={roles.assessor.empty}
+        note={roles.assessor.note}
+        assignments={await myInterviews()}
       />
     ) : undefined;
   return (
@@ -137,5 +151,19 @@ export default async function Workspace({
       commands={role === "candidate" ? undefined : loadCommands}
       portal={portal}
     />
+  );
+}
+
+async function schedule(week?: string) {
+  const result = await loadSchedule(week);
+  if ("data" in result)
+    return (
+      <WeeklySchedule title={roles.coordinator.title} schedule={result.data} />
+    );
+  return (
+    <div className="work">
+      <h1>{roles.coordinator.title}</h1>
+      <CampaignFailure status={result.status === 403 ? 403 : 503} />
+    </div>
   );
 }

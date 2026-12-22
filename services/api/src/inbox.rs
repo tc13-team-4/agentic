@@ -26,6 +26,12 @@ struct InboxItem {
     action: InboxAction,
     since: DateTime<Utc>,
     reminder: bool,
+    /// The recruiter's question, for an `inquiry` item.
+    #[sqlx(default)]
+    inquiry: Option<Uuid>,
+    /// The campaign, for a `no_hire` or `close` item.
+    #[sqlx(default)]
+    campaign: Option<Uuid>,
 }
 
 #[derive(Serialize, sqlx::Type, ToSchema)]
@@ -40,6 +46,14 @@ enum InboxAction {
     Launch,
     /// The recruiter puts an approved version in use.
     Activate,
+    /// The manager answers a recruiter's question about one application.
+    Inquiry,
+    /// HR or the request's manager approves a proposal to close without a hire.
+    #[serde(rename = "no_hire")]
+    #[sqlx(rename = "no_hire")]
+    NoHire,
+    /// HR records the closure both sides approved.
+    Close,
 }
 
 #[utoipa::path(get,path="/v1/inbox",responses((status=200,body=Inbox),(status=401),(status=403),(status=503)))]
@@ -53,7 +67,9 @@ pub(crate) async fn list(
     }
     // Anchor wait times to the immutable event that assigned the work, never to
     // draft updates.
-    let items = sqlx::query_as::<_, InboxItem>(
+    let manager = matches!(user.role, Role::Manager);
+    let closing = matches!(user.role, Role::Hr | Role::Manager);
+    let mut items = sqlx::query_as::<_, InboxItem>(
         "SELECT r.id AS request_id, v.content->>'jobTitle' AS job_title,
                 v.content->>'department' AS department, v.revision,
                 CASE r.status WHEN 'submitted' THEN 'review'
@@ -97,6 +113,28 @@ pub(crate) async fn list(
     .fetch_all(&state.db)
     .await
     .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    if manager {
+        items.extend(
+            sqlx::query_as::<_, InboxItem>(crate::applications::inquiry::INBOX)
+                .bind(user.id)
+                .bind(f64::from(state.inbox_delay_minutes))
+                .fetch_all(&state.db)
+                .await
+                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?,
+        );
+    }
+    if closing {
+        items.extend(
+            sqlx::query_as::<_, InboxItem>(crate::closure::INBOX)
+                .bind(if manager { "manager" } else { "hr" })
+                .bind(user.id)
+                .bind(f64::from(state.inbox_delay_minutes))
+                .fetch_all(&state.db)
+                .await
+                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?,
+        );
+        items.sort_by_key(|item| item.since);
+    }
     Ok(Json(Inbox {
         viewer: user.id,
         items,

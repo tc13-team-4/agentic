@@ -215,7 +215,7 @@ fn today() -> NaiveDate {
     (Utc::now() + TimeDelta::hours(1)).date_naive()
 }
 
-fn key(text: &str) -> String {
+pub(crate) fn key(text: &str) -> String {
     text.nfc()
         .collect::<String>()
         .to_lowercase()
