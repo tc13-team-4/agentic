@@ -1,0 +1,33 @@
+const zone = "Africa/Algiers";
+
+export const day = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  timeZone: zone,
+});
+export const time = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: zone,
+});
+export const date = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "medium",
+  timeZone: zone,
+});
+
+export const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+export function slotLabel(slot: { starts_at: string; ends_at: string }) {
+  const starts = new Date(slot.starts_at);
+  return `${day.format(starts)}, ${time.format(starts)}–${time.format(new Date(slot.ends_at))}`;
+}
+
+export const formats = { in_person: "In person", video: "Video" } as const;
+
+/** Adds days to a YYYY-MM-DD date. */
+export function shift(on: string, days: number) {
+  const value = new Date(on + "T12:00:00Z");
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}

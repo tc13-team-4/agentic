@@ -1,0 +1,96 @@
+"use server";
+import type { components } from "@doxa/api-client";
+import { z } from "zod";
+import { connection } from "../../session";
+
+export type Invitation = components["schemas"]["InvitationInput"];
+export type ExpertiseInput = components["schemas"]["ExpertiseInput"];
+type Reply<T> = { data?: T; error?: string };
+
+const unavailable = "Doxa is unavailable. Try again shortly.";
+
+async function send<T>(
+  ids: string[],
+  messages: Record<number, string>,
+  call: (
+    server: NonNullable<Awaited<ReturnType<typeof connection>>>,
+  ) => Promise<{ data?: T; response: Response }>,
+): Promise<Reply<T>> {
+  if (!ids.every((id) => z.uuid().safeParse(id).success))
+    return { error: messages[404] };
+  const server = await connection();
+  if (!server) return { error: "Sign in again to continue." };
+  try {
+    const result = await call(server);
+    if (result.response.ok) return { data: result.data ?? ({} as T) };
+    const message =
+      result.response.status === 401
+        ? "Sign in again to continue."
+        : messages[result.response.status];
+    if (message) return { error: message };
+  } catch {
+    /* Lost connection */
+  }
+  return { error: unavailable };
+}
+
+const planning = {
+  403: "Only coordinators plan interviews.",
+  404: "This campaign or applicant is no longer available.",
+};
+
+export async function proposeInterviews(campaign: string, input: Invitation) {
+  return send(
+    [campaign, input.assessor, ...input.applications],
+    {
+      ...planning,
+      409: "An applicant is no longer waiting for this interview. Refresh the schedule.",
+      422: "Check the assessor, duration, location and slots. Video interviews need an https:// link, and slots must be in the future.",
+    },
+    ({ api, headers }) =>
+      api.POST("/v1/campaigns/{id}/interviews", {
+        headers,
+        params: { path: { id: campaign } },
+        body: input,
+      }),
+  );
+}
+
+export async function confirmInterviews(interviews: string[]) {
+  return send(
+    interviews,
+    {
+      ...planning,
+      409: "An invitation was already sent, a slot has started, or the assessor no longer covers the skill. Refresh the schedule.",
+      422: "Select up to 50 invitations.",
+    },
+    ({ api, headers }) =>
+      api.POST("/v1/interviews/confirmation", {
+        headers,
+        body: { interviews },
+      }),
+  );
+}
+
+export async function discardInterview(id: string) {
+  return send(
+    [id],
+    { ...planning, 409: "This invitation was already sent." },
+    ({ api, headers }) =>
+      api.DELETE("/v1/interviews/{id}", {
+        headers,
+        params: { path: { id } },
+      }),
+  );
+}
+
+export async function saveExpertise(input: ExpertiseInput) {
+  return send(
+    [],
+    {
+      403: "Only assessors keep expertise and availability.",
+      422: "List each skill once and use hours that do not overlap on the same day.",
+    },
+    ({ api, headers }) => api.PUT("/v1/me/expertise", { headers, body: input }),
+  );
+}
