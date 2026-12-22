@@ -11,7 +11,7 @@ import {
 } from "@/lib/workspace/roles";
 import { useDoxaDemo } from "@/lib/workspace/demo-store";
 import { DoxaLogo } from "@/components/brand/DoxaLogo";
-import { CommandBarModal } from "./CommandBarModal";
+import { AssistantPanel } from "./AssistantPanel";
 
 interface DoxaShellProps {
   children: ReactNode;
@@ -180,7 +180,7 @@ export function DoxaShell({
         {children}
       </main>
 
-      <CommandBarModal
+      <AssistantPanel
         open={commandOpen}
         onClose={() => setCommandOpen(false)}
         role={role}
