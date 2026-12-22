@@ -2,6 +2,7 @@ import "./candidate.css";
 import type { components } from "@doxa/api-client";
 import { EmptyState } from "@doxa/ui";
 import { Check, FileText } from "lucide-react";
+import { InterviewItem } from "./interview";
 
 type Application = components["schemas"]["CandidateApplication"];
 type Stage = components["schemas"]["Stage"];
@@ -79,6 +80,16 @@ function Card({ application }: { application: Application }) {
         <h3>Next step</h3>
         <p>{application.next_step}</p>
       </section>
+      {!!application.interviews.length && (
+        <section aria-label="Interviews">
+          <h3>Interviews</h3>
+          <ul className="candidate-interviews">
+            {application.interviews.map((interview) => (
+              <InterviewItem key={interview.id} interview={interview} />
+            ))}
+          </ul>
+        </section>
+      )}
       <section aria-label="Documents">
         <h3>Your documents</h3>
         {application.documents.length ? (
