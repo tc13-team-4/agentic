@@ -152,11 +152,13 @@ export default function PipelineHomePage() {
               onChange={(e) => setJobFilter(e.target.value)}
               className="cursor-pointer rounded-[10px] bg-[#7A1F3D] px-[14px] py-[10px] text-[13px] font-bold text-[#FDFDFD] outline-none"
             >
-              <option value="Full-Stack Developer">
+              <option value="Full-Stack Developer" className="bg-[#FDFDFD] text-[#002150]">
                 Job posting: Full-Stack Developer
               </option>
-              <option value="Data Analyst">Job posting: Data Analyst</option>
-              <option value="Account Managers (3)">
+              <option value="Data Analyst" className="bg-[#FDFDFD] text-[#002150]">
+                Job posting: Data Analyst
+              </option>
+              <option value="Account Managers (3)" className="bg-[#FDFDFD] text-[#002150]">
                 Job posting: Account Managers (3)
               </option>
             </select>

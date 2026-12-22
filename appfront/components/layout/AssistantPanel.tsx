@@ -143,18 +143,35 @@ export function AssistantPanel({ open, onClose, role }: AssistantPanelProps) {
           ))}
         </div>
 
-        {/* Structured blocks */}
+        {/* Structured blocks rendered as clean UI cards */}
         {latestReply?.blocks.map((block, idx) => (
           <div
             key={`${block.kind}-${idx}`}
-            className="rounded-[12px] border border-dashed border-[#BB8E9B] bg-[#FDFDFD] p-2.5 text-[11px] text-[#002150]"
+            className="rounded-[12px] border border-dashed border-[#BB8E9B] bg-[#FDFDFD] p-3 text-[12px] text-[#002150] shadow-[0px_2px_10px_rgba(0,33,80,0.05)]"
           >
-            <p className="mb-1 font-bold uppercase text-[#7A1F3D]">
-              {block.kind.replace("_", " ")}
+            <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-[#7A1F3D]">
+              {block.kind.replace(/_/g, " ")}
             </p>
-            <pre className="whitespace-pre-wrap font-sans text-[11px]">
-              {JSON.stringify(block.data, null, 2)}
-            </pre>
+            <div className="flex flex-col gap-1">
+              {Object.entries(block.data).map(([key, val]) => (
+                <div key={key} className="text-[12px]">
+                  <span className="font-semibold capitalize text-[#002150]">
+                    {key}:{" "}
+                  </span>
+                  {Array.isArray(val) ? (
+                    <ul className="mt-1 space-y-1 pl-3">
+                      {val.map((item, i) => (
+                        <li key={i} className="text-[#7A1F3D]">
+                          • {String(item)}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <span className="text-[#7A1F3D]">{String(val)}</span>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
         ))}
 
