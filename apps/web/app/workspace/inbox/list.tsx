@@ -82,7 +82,10 @@ export default function InboxList({
               className="border-y border-(--line) divide-y divide-(--line)"
             >
               {shown.map((item) => (
-                <Task key={item.request_id} {...item} />
+                <Task
+                  key={item.inquiry ?? item.request_id + item.action}
+                  {...item}
+                />
               ))}
             </ul>
           )}
@@ -101,6 +104,8 @@ function Task({
   launch_version,
   since,
   reminder,
+  inquiry,
+  campaign,
 }: components["schemas"]["InboxItem"]) {
   const { label, note, destination } = {
     clarify: {
@@ -137,12 +142,32 @@ function Task({
       note: revision > 1 ? "Manager replied" : "Awaiting HR decision",
       destination: "request",
     },
+    inquiry: {
+      label: "Give your opinion",
+      note: "The recruiter asks about one application",
+      destination: "inquiry",
+    },
+    no_hire: {
+      label: "Approve no-hire",
+      note: `Proposal V${revision} · Close without finalists`,
+      destination: "closure",
+    },
+    close: {
+      label: "Record closure",
+      note: `Proposal V${revision} · Approved by HR and the manager`,
+      destination: "closure",
+    },
   }[action];
+  const href = inquiry
+    ? `/workspace/campaigns/inquiries/${inquiry}`
+    : campaign
+      ? `/workspace/campaigns/${campaign}/closure`
+      : `/workspace?${destination}=${request_id}`;
 
   return (
     <li>
       <a
-        href={`/workspace?${destination}=${request_id}`}
+        href={href}
         className="flex items-center gap-3 py-5 hover:bg-(--wash) group"
       >
         <div className="grid flex-1 min-w-0 gap-3 lg:grid-cols-[1fr_1fr_auto] items-center">

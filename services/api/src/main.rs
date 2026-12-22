@@ -3,6 +3,7 @@ mod audit;
 mod candidate;
 mod evidence;
 mod inbox;
+mod interviews;
 mod staffing;
 
 use axum::{
@@ -146,6 +147,8 @@ fn app(state: AppState) -> Router {
         .route("/v1/accounts/{id}", get(account))
         .merge(audit::routes())
         .merge(applications::routes())
+        .merge(applications::screening::routes())
+        .merge(applications::inquiry::routes())
         .merge(candidate::routes())
         .merge(evidence::routes())
         .merge(staffing::routes())

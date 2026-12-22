@@ -16,6 +16,8 @@ pub(crate) enum LaunchStage {
     Approved,
     /// The campaign uses the latest version.
     Active,
+    /// The campaign closed without a hire. It never becomes active again.
+    Closed,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -358,7 +360,7 @@ pub(crate) async fn revise_launch(
     .bind(part.code())
     .fetch_one(&mut *tx)
     .await?;
-    if latest.stage == LaunchStage::Review || !submitted {
+    if matches!(latest.stage, LaunchStage::Review | LaunchStage::Closed) || !submitted {
         return Err(StatusCode::CONFLICT.into());
     }
     let event = audit::append(

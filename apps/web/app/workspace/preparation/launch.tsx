@@ -70,6 +70,7 @@ export function LaunchStatus({
       ? `Version ${revision} is approved. The recruiter can apply it to the campaign.`
       : `Version ${revision} is approved. The recruiter can activate the campaign.`,
     active: `Version ${revision} is approved and in use.`,
+    closed: "The campaign is closed without a hire.",
   }[stage ?? "review"];
 
   function begin(next: Kind) {
@@ -139,7 +140,8 @@ export function LaunchStatus({
           <strong className="block font-medium">{summary}</strong>
           {campaign && (
             <span className="text-(--muted)">
-              Campaign {campaign.reference} · Active on version{" "}
+              Campaign {campaign.reference} ·{" "}
+              {stage === "closed" ? "Closed on" : "Active on"} version{" "}
               {campaign.profile_version}
             </span>
           )}
@@ -160,7 +162,7 @@ export function LaunchStatus({
               </button>
             </>
           )}
-          {mine && decided && (
+          {mine && decided && stage !== "closed" && (
             <button className="secondary" onClick={() => begin("revise")}>
               <Pencil size={16} />
               Revise {part}

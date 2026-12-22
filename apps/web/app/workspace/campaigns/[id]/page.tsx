@@ -1,12 +1,16 @@
 import "../../audit/audit.css";
 import "../campaigns.css";
-import type { components } from "@doxa/api-client";
 import { EmptyState, Field, Input } from "@doxa/ui";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { auditApi, read } from "../../audit/api";
 import { Frame } from "../../audit/frame";
+import { CampaignState } from "../closure";
 import { CampaignFailure } from "../failure";
+import { InquiryCell } from "../inquiry";
+import { ForwardBar, Screening } from "../screening";
+import { identity } from "../../../session";
 import {
   ApplicationPanel,
   UnavailableApplication,
@@ -21,25 +25,6 @@ type Application = components["schemas"]["Application"];
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function Flags({ application }: { application: Application }) {
-  const flags = new Set(
-    application.documents.map((d) => problems[d.extraction]).filter(Boolean),
-  );
-  if (!application.documents.length) flags.add("No documents");
-  return (
-    <>
-      {application.incomplete && (
-        <span className="campaign-flag">Incomplete</span>
-      )}
-      {[...flags].map((flag) => (
-        <span key={flag} className="campaign-flag">
-          {flag}
-        </span>
-      ))}
-    </>
-  );
-}
-
 export default async function CampaignApplicationsPage({
   params,
   searchParams,
@@ -48,48 +33,88 @@ export default async function CampaignApplicationsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id } = await params;
-  const state = parseState(await searchParams);
+  const asked = parseState(await searchParams);
+  const view = viewOf(asked);
+  const state = { ...asked, view };
   const path = "/workspace/campaigns/" + id;
   const to = (change: Partial<ReviewState> = {}) => path + href(state, change);
   const api = await auditApi();
-  const result = uuid.test(id)
-    ? await read(
-        api.GET("/v1/campaigns/{id}/applications/page", {
-          params: {
-            path: { id },
-            query: {
-              q: state.q,
-              status: state.status,
-              version: state.version,
-              incomplete: state.incomplete,
-              sort: state.sort,
-              order: state.order,
-              page: state.page,
-              size: pageSize,
-              selected: state.open,
-            },
-          },
-        }),
-      )
-    : { status: 404 };
-  const data = "data" in result ? result.data : null;
+  const filters = {
+    q: state.q,
+    version: state.version,
+    incomplete: state.incomplete,
+    sort: state.sort,
+    order: state.order,
+  };
+  // Every view reads the same endpoint. The Kanban view reads it once per stage.
+  const list = (status: string | undefined, page?: number, size = pageSize) =>
+    read(
+      api.GET("/v1/campaigns/{id}/applications/page", {
+        params: {
+          path: { id },
+          query: { ...filters, status, page, size, selected: state.open },
+        },
+      }),
+    );
+  const kanban = view === "kanban";
+  const shown = kanban
+    ? columns.filter((s) => !state.status || s === state.status)
+    : [];
+  const [result, ...stages] = uuid.test(id)
+    ? await Promise.all([
+        list(state.status, state.page),
+        ...shown.map((s) => list(s, 1, columnSize)),
+      ])
+    : [{ status: 404 }];
+  const failed = [result, ...stages].find((r) => !("data" in r && r.data));
+  const data = !failed && "data" in result ? result.data : null;
   if (!data)
     return (
       <Frame>
         <Back />
         <h1>Campaign applications</h1>
-        <CampaignFailure status={"status" in result ? result.status : 503} />
+        <CampaignFailure
+          status={failed && "status" in failed ? failed.status : 503}
+        />
       </Frame>
     );
 
   const { campaign, selected, total, page } = data;
+  // An application opened from elsewhere shows on its own page of the list.
+  if (
+    !kanban &&
+    selected &&
+    asked.page === undefined &&
+    pageOf(selected.position) !== page
+  )
+    redirect(to({ page: pageOf(selected.position) }));
+  const board: Column[] = stages.map((column, i) => ({
+    status: shown[i],
+    total: "data" in column && column.data ? column.data.total : 0,
+    applications:
+      "data" in column && column.data ? column.data.applications : [],
+  }));
+  // The manager's questions sit beside the PDF, so only the split view asks.
+  const asking =
+    selected && view === "split"
+      ? await read(
+          api.GET("/v1/campaigns/{id}/inquiries", { params: { path: { id } } }),
+        )
+      : null;
+  const inquiries = asking && "data" in asking ? asking.data : null;
+  const me = await identity();
+  const recruiter =
+    typeof me === "object" && me?.role === "recruiter" && !campaign.closed_at;
   const pages = Math.max(1, Math.ceil(total / data.size));
   const filtered =
     state.q !== undefined ||
     state.status !== undefined ||
     state.version !== undefined ||
     state.incomplete !== undefined;
-  const close = to({ open: undefined, doc: undefined });
+  const split = view === "split";
+  // Closing returns to the table with the same application still current.
+  const close = to({ view: "table", doc: undefined });
+  const forget = to({ view: "table", open: undefined, doc: undefined });
   const step = (target: string | null | undefined, position: number) =>
     target
       ? to({ open: target, doc: undefined, page: pageOf(position) })
@@ -103,6 +128,11 @@ export default async function CampaignApplicationsPage({
       <p className="campaign-meta">
         {campaign.reference} · Current profile V{campaign.profile_version} ·{" "}
         {campaign.applications} applications · {campaign.incomplete} incomplete
+        <CampaignState closedAt={campaign.closed_at} />
+        {" · "}
+        <Link className="audit-link" href={path + "/closure"}>
+          {campaign.closed_at ? "Closure record" : "Close without finalists"}
+        </Link>
       </p>
       {!campaign.applications ? (
         <div role="status">
@@ -177,43 +207,72 @@ export default async function CampaignApplicationsPage({
                 <option value="desc">Descending</option>
               </select>
             </Field>
+            {/* The view stays; the open application may no longer match. */}
+            <input type="hidden" name="view" value={view} />
             <div>
               <button className="request-action">Apply</button>
-              <Link className="audit-link" href={path}>
+              <Link className="audit-link" href={path + href({ view })}>
                 Clear
               </Link>
             </div>
           </form>
-          <div className={"campaign-review" + (open ? " is-open" : "")}>
-            <section className="campaign-results" aria-label="Applications">
-              {!total ? (
-                <div role="status">
-                  <EmptyState title="No matching applications">
-                    {filtered
-                      ? "Change or clear the search and filters."
-                      : "No application is listed here."}
-                  </EmptyState>
-                </div>
-              ) : (
-                <>
-                  <div className="campaign-table">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th scope="col">Application</th>
-                          <th scope="col">Version</th>
-                          <th scope="col">Stage</th>
-                          {!open && <th scope="col">Received</th>}
-                          {!open && <th scope="col">Documents</th>}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {data.applications.map((application) => (
-                          <tr
-                            key={application.id}
-                            aria-current={
-                              application.id === state.open ? "true" : undefined
-                            }
+          <ViewSwitch view={view} to={(target) => to({ view: target })} />
+          <p className="campaign-keys">
+            {kanban
+              ? "Keys: Esc clears the current card"
+              : "Keys: j or ↓ next, k or ↑ previous, Enter opens, Esc closes"}
+            {recruiter && ", d decides"}.
+          </p>
+          <Screening campaign={id} enabled={recruiter}>
+            <ReviewKeys {...keys} />
+            {kanban ? (
+              <KanbanBoard
+                board={board}
+                current={state.open}
+                movable={recruiter}
+                open={opener("split")}
+                more={(status) =>
+                  to({ view: "table", status, page: undefined })
+                }
+              />
+            ) : (
+              <div className={"campaign-review" + (split ? " is-open" : "")}>
+                <section className="campaign-results" aria-label="Applications">
+                  {!total ? (
+                    <div role="status">
+                      <EmptyState title="No matching applications">
+                        {filtered
+                          ? "Change or clear the search and filters."
+                          : "No application is listed here."}
+                      </EmptyState>
+                    </div>
+                  ) : (
+                    <>
+                      <ForwardBar />
+                      <ApplicationTable
+                        applications={listed}
+                        compact={split}
+                        current={state.open}
+                        open={opener("split")}
+                      />
+                      <nav className="campaign-pages" aria-label="Pages">
+                        {page > 1 ? (
+                          <Link
+                            className="audit-link"
+                            href={to({ page: page - 1 })}
+                          >
+                            Previous page
+                          </Link>
+                        ) : (
+                          <span />
+                        )}
+                        <span>
+                          Page {page} of {pages} · {total} matching
+                        </span>
+                        {page < pages ? (
+                          <Link
+                            className="audit-link"
+                            href={to({ page: page + 1 })}
                           >
                             <th scope="row">
                               <Link
