@@ -21,6 +21,17 @@ const proposed = {
   targetDate: "2099-05-02",
   vacancies: [...draft.vacancies, { location: "Tlemcen", count: "1" }],
 };
+/** A coordinator's week with nothing to plan. */
+const schedule = {
+  starts_on: "2026-12-21",
+  ends_on: "2026-12-27",
+  counts: { unscheduled: 0, pending: 0, confirmed: 0, outstanding: 0 },
+  assessors: [],
+  unscheduled: [],
+  pending: [],
+  confirmed: [],
+  outstanding: [],
+};
 type Turn = { messages: { role: string; content: string }[]; choice?: string };
 
 async function json(req: IncomingMessage) {
@@ -106,6 +117,9 @@ const test = base.extend<{ world: World }>({
           role: world.role,
         });
       if (req.url === "/v1/staffing-requests") return send([world.summary()]);
+      if (req.url === "/v1/interviews/schedule") return send(schedule);
+      if (req.url === "/v1/me/interviews" || req.url === "/v1/me/applications")
+        return send([]);
       if (req.method === "GET") return send(world.record());
       const write = await json(req);
       world.writes.push(write);
