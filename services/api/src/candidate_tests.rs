@@ -142,6 +142,7 @@ async fn a_candidate_sees_only_their_own_applications_and_no_private_review() {
         [
             "documents",
             "id",
+            "interviews",
             "next_step",
             "opening",
             "outcome",

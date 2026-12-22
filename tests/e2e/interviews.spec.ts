@@ -354,9 +354,6 @@ test("a candidate confirms a time on a phone, then moves it to Thursday morning"
     .getByRole("row")
     .filter({ hasText: campaign.title });
   await expect(request).toContainText("Thursday morning, please");
-  await coordinator.screenshot({
-    path: "test-results/c1m.png",
-    fullPage: true,
   await request.getByRole("button", { name: "Offer times" }).click();
   const dialog = coordinator.getByRole("dialog");
   await dialog.getByLabel("Slot 1").fill(thursday + "T14:15");
