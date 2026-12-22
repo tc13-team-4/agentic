@@ -221,7 +221,12 @@ function Answer({
   const { results } = evidence;
   const number = new Map(results.citations.map((c, i) => [c.id, i + 1]));
   const cite = (c: Citation) =>
-    to({ open: c.application_id, doc: c.document_id, cite: c.id });
+    to({
+      view: "split",
+      open: c.application_id,
+      doc: c.document_id,
+      cite: c.id,
+    });
   return (
     <div className="evidence-answer" role="status">
       {(evidence.semantic !== "ready" || !results.semantic) && (
