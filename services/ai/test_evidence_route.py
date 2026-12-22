@@ -154,6 +154,26 @@ def test_the_summary_can_be_switched_off(
     assert reply["results"]["citations"] == CITATIONS
 
 
+def test_chosen_filters_are_forwarded(
+    axum: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DOXA_EVIDENCE_SUMMARY", "off")
+    chosen = {
+        "keywords": [],
+        "kinds": ["experience"],
+        "together": True,
+        "status": "shortlisted",
+        "version": 2,
+    }
+    assert search(**chosen).status_code == 200
+    assert search().status_code == 200
+    filtered, plain = axum
+    assert {key: filtered[key] for key in chosen} == chosen
+    # Axum reads the question only when no keyword list was chosen.
+    assert plain["keywords"] is None
+    assert search(kinds=["other"]).status_code == 422
+
+
 def test_search_still_cites_when_the_model_is_down_or_missing(
     axum: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
 ) -> None:

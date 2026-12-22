@@ -5,6 +5,7 @@ import { connection } from "../../../session";
 
 export type Results = components["schemas"]["EvidenceResults"];
 export type Citation = components["schemas"]["Citation"];
+export type Filters = components["schemas"]["Filters"];
 
 export type Evidence = {
   results: Results;
@@ -20,15 +21,19 @@ export type Evidence = {
 
 type Outcome = { evidence: Evidence } | { status: number };
 
-async function viaAssistant(
-  headers: Record<string, string>,
+type Server = NonNullable<Awaited<ReturnType<typeof connection>>>;
+
+/** The AI service's answer, a refusal to pass on, or null when it is down. */
+async function viaAssistant<T>(
+  server: Server,
+  path: "search" | "filters",
   body: object,
-): Promise<Outcome | null> {
+): Promise<{ data: T } | { status: number } | null> {
   try {
-    const response = await fetch("http://127.0.0.1:8000/evidence/search", {
+    const response = await fetch("http://127.0.0.1:8000/evidence/" + path, {
       method: "POST",
       headers: {
-        ...headers,
+        ...server.headers,
         "Content-Type": "application/json",
         "X-Doxa-Service": process.env.DOXA_ASSISTANT_TOKEN ?? "",
       },
@@ -38,9 +43,7 @@ async function viaAssistant(
     });
     if ([400, 401, 403, 404].includes(response.status))
       return { status: response.status };
-    if (!response.ok) return null;
-    const evidence = (await response.json()) as Evidence;
-    return evidence?.results?.citations ? { evidence } : null;
+    return response.ok ? { data: (await response.json()) as T } : null;
   } catch {
     return null;
   }
@@ -54,14 +57,20 @@ async function viaAssistant(
 export async function searchEvidence(
   campaign: string,
   question: string,
-  keywords: string[],
+  filters: Filters,
   application?: string,
 ): Promise<Outcome> {
   const server = await connection();
   if (!server) redirect("/?error=expired");
-  const body = { question, keywords, application };
-  let outcome = await viaAssistant(server.headers, { campaign, ...body });
-  if (!outcome) {
+  const body = { question, application, ...filters };
+  const reply = await viaAssistant<Evidence>(server, "search", {
+    campaign,
+    ...body,
+  });
+  let outcome: Outcome;
+  if (reply) {
+    outcome = "data" in reply ? { evidence: reply.data } : reply;
+  } else {
     try {
       const { data, response } = await server.api.POST(
         "/v1/campaigns/{id}/evidence",
@@ -84,6 +93,36 @@ export async function searchEvidence(
   if ("status" in outcome && outcome.status === 401)
     redirect("/?error=expired");
   return outcome;
+}
+
+/**
+ * The filters a question states, or null when the campaign cannot be searched
+ * now. Axum reads the question itself if the AI service is down.
+ */
+export async function readFilters(
+  campaign: string,
+  question: string,
+): Promise<Filters | null> {
+  const server = await connection();
+  if (!server) redirect("/?error=expired");
+  const reply = await viaAssistant<Filters>(server, "filters", {
+    campaign,
+    question,
+  });
+  if (reply) return "data" in reply ? reply.data : null;
+  try {
+    const { data } = await server.api.POST(
+      "/v1/campaigns/{id}/evidence/filters",
+      {
+        params: { path: { id: campaign } },
+        headers: server.headers,
+        body: { question },
+      },
+    );
+    return data ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** A saved citation, resolved only after Axum checks access again. */

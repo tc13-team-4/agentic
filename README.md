@@ -60,9 +60,13 @@ Status works without Qwen. With Qwen configured, the typed messages are sent to 
 
 On a campaign's applications page, HR and the campaign's recruiter can ask a question in English or French, such as “Which CVs mention Power BI and banking?”, about the whole campaign or the open application. Assessors can search only applications assigned to them now. Axum applies these rules in SQL before any passage is ranked. Results show:
 
-- exact counts per keyword over every CV the user can open
-- cited passages grouped as work experience, training, separate projects and declared skills
-- per CV, whether the keywords appear together, only in separate passages, or only partly
+- exact counts per keyword over every CV the user can open. Common business fields are counted in both languages, so “banking” also finds “bancaire”
+- CVs that match the filters, apart from partial evidence and from passages that are only similar in wording
+- cited passages marked as work experience, training, separate projects or declared skills
+
+The question is read as filters the user can change, remove or clear: keywords, kinds of evidence, use in the same job or project, stage and profile version. They stay in the page URL and never change an application. Axum reads the question by rules. With Qwen configured, FastAPI also sends it the question, and Axum keeps only suggested keywords the question contains.
+
+“In the same job or project” compares entries, which the indexer finds from dates and titles in each CV. An unclear layout is split rather than merged, so it can hide a combined use but should not invent one. **Run `doxa-api index` again after this update.** Until then, no CV shows a combined use.
 
 Each citation opens the PDF at its page in the viewer, with a marker that shows the highlighted area and the passage. Axum checks access again for every opened citation.
 
@@ -74,7 +78,7 @@ DATABASE_URL=... cargo run --manifest-path services/api/Cargo.toml -- index --py
 
 The Python worker extracts sections, pages and line boxes with PyMuPDF. It removes names, contacts and identity lines, then embeds the passages with BGE-M3 from the local Hugging Face cache (`HF_HUB_OFFLINE=1`; it needs `torch` and `transformers` in that environment, which `uv sync` does not install). It withholds any passage whose redaction it cannot verify. A new run skips CVs whose checksum and pipeline are unchanged. A change to the redaction rules rebuilds every CV. Passages and embeddings stay in the database. pgvector is used where it is installed, as in Supabase and CI. Elsewhere the same search falls back to an SQL cosine. `--embedder hash-1` is a small deterministic stand-in for tests.
 
-FastAPI embeds the question with `DOXA_EMBEDDER` (`hash-1` by default, `bge-m3` to match a real index, `off` for keywords only). If FastAPI is down, the page falls back to Axum's keyword search. With Qwen configured, FastAPI sends Qwen the question and at most six cited excerpts. These are redacted, already authorized, and carry no names, IDs or file data. Qwen returns a short summary with citations, and counts never come from the model. **To switch this off, set `DOXA_EVIDENCE_SUMMARY=off` for FastAPI.** Without Qwen, search still returns cited passages and says that the summary is unavailable.
+FastAPI embeds the question with `DOXA_EMBEDDER` (`hash-1` by default, `bge-m3` to match a real index, `off` for keywords only). If FastAPI is down, the page falls back to Axum's keyword search. For the summary, FastAPI sends Qwen the question and at most six cited excerpts. These are redacted, already authorized, and carry no names, IDs or file data. Qwen returns a short summary with citations, and counts never come from the model. **To send Qwen nothing, set `DOXA_EVIDENCE_SUMMARY=off` for FastAPI.** Without Qwen, search still returns cited passages and says that the summary is unavailable.
 
 ## Theme
 

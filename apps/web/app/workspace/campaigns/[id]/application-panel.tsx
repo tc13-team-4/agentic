@@ -3,7 +3,7 @@ import { EmptyState } from "@doxa/ui";
 import { ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { CitationMarker } from "./evidence";
+import { CitationMarker } from "./evidence-results";
 import type { Citation } from "./evidence-search";
 import { problems, received, stage } from "./labels";
 

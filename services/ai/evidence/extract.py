@@ -2,18 +2,21 @@
 
 import re
 from collections import Counter
-from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Literal
 
 import pymupdf
 from pydantic import BaseModel, Field
 
 from evidence import redact
+from evidence.entries import starts
+from evidence.lines import Line, lines_of
 from evidence.text import fold
 
-VERSION = "x1." + redact.VERSION
+VERSION = "x2." + redact.VERSION
 
 Section = Literal["experience", "training", "projects", "skills", "other"]
+# Sections made of separate jobs, courses or projects.
+ENTRIES: set[Section] = {"experience", "training", "projects"}
 Status = Literal["indexed", "no_text", "failed"]
 
 PASSAGE_CHARS = 700
@@ -55,6 +58,8 @@ class Passage(BaseModel, extra="forbid"):
     ordinal: int
     page: int = Field(ge=1)
     section: Section
+    # Numbers the job, course or project in its CV. None in other sections.
+    entry: int | None = None
     content: str = Field(min_length=1, max_length=2000)
     search_text: str
     boxes: list[tuple[float, float, float, float]]
@@ -68,37 +73,11 @@ class Extracted(BaseModel, extra="forbid"):
     withheld: int = 0
 
 
-@dataclass
-class Line:
-    page: int
-    text: str
-    box: tuple[float, float, float, float]
-    size: float
-    width: float
-    height: float
-
-
 def heading(text: str) -> Section | None:
     folded = re.sub(r"[^a-z' -]", "", fold(text)).strip(" -")
     if not folded or len(folded.split()) > 6:
         return None
     return next((s for s, pattern in HEADINGS if pattern.match(folded)), None)
-
-
-def lines_of(document: Any) -> list[Line]:
-    found = []
-    for number in range(document.page_count):
-        page = document[number]
-        width, height = float(page.rect.width), float(page.rect.height)
-        for block in page.get_text("dict")["blocks"]:
-            for line in block.get("lines", []):
-                spans = line.get("spans", [])
-                text = " ".join("".join(s["text"] for s in spans).split())
-                if any(map(str.isalnum, text)):
-                    size = max((float(s["size"]) for s in spans), default=0.0)
-                    box = tuple(round(float(v), 1) for v in line["bbox"])
-                    found.append(Line(number + 1, text, box, size, width, height))  # type: ignore[arg-type]
-    return found
 
 
 def margin(line: Line) -> bool:
@@ -131,39 +110,8 @@ def split(lines: list[Line]) -> Extracted:
         if NAME_LABEL.match(fold(line.text)):
             names |= redact.name_tokens(line.text.split(":", 1)[-1])
 
-    passages: list[Passage] = []
-    withheld = 0
-    section: Section = "other"
-    group: list[Line] = []
-
-    def flush() -> None:
-        nonlocal withheld
-        if not group:
-            return
-        content = "\n".join(redact.redact(line.text, names) for line in group)
-        group.clear()
-        content = content[:2000]
-        if redact.leaks(content, names):
-            withheld += 1
-            return
-        if not any(c.isalpha() for c in content.replace("[name]", "")):
-            return
-        passages.append(
-            Passage(
-                ordinal=len(passages),
-                page=page,
-                section=section,
-                content=content,
-                search_text=fold(content),
-                boxes=boxes,
-                page_width=width,
-                page_height=height,
-            )
-        )
-
-    page, width, height = 1, 0.0, 0.0
-    boxes: list[tuple[float, float, float, float]] = []
     header_ids = {id(line) for line in header}
+    sections: list[tuple[Section, list[Line]]] = [("other", [])]
     for line in lines:
         if id(line) in header_ids:
             continue
@@ -173,20 +121,60 @@ def split(lines: list[Line]) -> Extracted:
             and repeated[re.sub(r"\d+", "", fold(line.text))] > 1
         ):
             continue
-        kind = heading(line.text)
-        if kind or line.page != page or sum(len(g.text) for g in group) > PASSAGE_CHARS:
-            flush()
-            boxes = []
-        if kind:
-            section = kind
-            continue
-        if redact.identity_line(line.text):
-            continue
-        page, width, height = line.page, line.width, line.height
-        group.append(line)
-        boxes.append(line.box)
-    flush()
-    return Extracted(status="indexed", passages=passages, withheld=withheld)
+        if kind := heading(line.text):
+            sections.append((kind, []))
+        elif not redact.identity_line(line.text):
+            sections[-1][1].append(line)
+
+    result = Extracted(status="indexed")
+    entry = -1
+    for section, content in sections:
+        opening: set[int] = set()
+        if content and section in ENTRIES:
+            opening = starts(content, jobs=section == "experience")
+        group: list[Line] = []
+        for i, line in enumerate(content):
+            if group and (
+                i in opening
+                or line.page != group[0].page
+                or sum(len(g.text) for g in group) > PASSAGE_CHARS
+            ):
+                add_passage(result, group, section, entry, names)
+                group = []
+            entry += i in opening
+            group.append(line)
+        if group:
+            add_passage(result, group, section, entry, names)
+    return result
+
+
+def add_passage(
+    result: Extracted,
+    group: list[Line],
+    section: Section,
+    entry: int,
+    names: set[str],
+) -> None:
+    """Redacts the lines and keeps them, unless they still look personal."""
+    content = "\n".join(redact.redact(line.text, names) for line in group)[:2000]
+    if redact.leaks(content, names):
+        result.withheld += 1
+        return
+    if not any(c.isalpha() for c in content.replace("[name]", "")):
+        return
+    result.passages.append(
+        Passage(
+            ordinal=len(result.passages),
+            page=group[0].page,
+            section=section,
+            entry=entry if section in ENTRIES else None,
+            content=content,
+            search_text=fold(content),
+            boxes=[line.box for line in group],
+            page_width=group[0].width,
+            page_height=group[0].height,
+        )
+    )
 
 
 def extract(data: bytes) -> Extracted:
