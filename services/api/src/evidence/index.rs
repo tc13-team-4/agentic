@@ -232,6 +232,16 @@ async fn store(
 }
 
 pub async fn run(db: &PgPool, options: &Options) -> Result<Report, String> {
+    // Two runs would rebuild the same CVs and collide. The second waits here,
+    // then finds them unchanged. The lock ends with this transaction.
+    let mut turn = db
+        .begin()
+        .await
+        .map_err(|_| "Cannot reach the database.".to_string())?;
+    sqlx::query("select pg_advisory_xact_lock(hashtext('doxa.evidence_index'))")
+        .execute(&mut *turn)
+        .await
+        .map_err(|_| "Cannot reach the database.".to_string())?;
     let mut worker = Worker::start(options).await?;
     let pipeline = worker.pipeline.clone();
     let mut report = Report {

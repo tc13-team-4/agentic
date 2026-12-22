@@ -701,7 +701,12 @@ async fn indexing_redacts_keeps_locations_and_rebuilds_only_what_changed() {
         ai_dir: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../ai"),
         embedder: "hash-1".into(),
     };
-    let first = index::run(db, &options).await.unwrap();
+    // Two runs at once: one indexes the CVs, the other finds them unchanged.
+    let (first, again) = tokio::join!(index::run(db, &options), index::run(db, &options));
+    let (first, again) = (first.unwrap(), again.unwrap());
+    let ours = |r: &index::Report| r.indexed.iter().any(|s| s == "CV-0451");
+    assert!(ours(&first) != ours(&again) && again.failed == first.failed);
+    let first = if ours(&first) { first } else { again };
     assert_eq!(first.pipeline, "x2.r1/hash-1");
     assert!(first.indexed.contains(&"CV-0451".to_string()));
     assert!(first.indexed.contains(&"CV-0452".to_string()));
