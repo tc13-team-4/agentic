@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { DoxaShell } from "@/components/layout/DoxaShell";
+import { useDoxaDemo } from "@/lib/workspace/demo-store";
+import { doxaApi } from "@/lib/api/doxa-api";
 
 interface ChannelCard {
   id: string;
@@ -43,8 +45,43 @@ const INITIAL_CHANNELS: ChannelCard[] = [
 ];
 
 export default function RecruiterStrategyPage() {
+  const { state } = useDoxaDemo();
+  const isLive = Boolean(state.session?.accessToken);
+
+  const [jobPostId, setJobPostId] = useState(() => {
+    if (typeof window === "undefined") return "";
+    return new URLSearchParams(window.location.search).get("jobPostId") ?? "";
+  });
   const [channels, setChannels] = useState<ChannelCard[]>(INITIAL_CHANNELS);
   const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmitStrategy() {
+    const token = state.session?.accessToken;
+    if (token && jobPostId.trim()) {
+      setSaving(true);
+      setError(null);
+      try {
+        const methods = channels
+          .filter((c) => c.enabled)
+          .map((c) => ({
+            type: c.name,
+            description: c.rationale || c.reach,
+          }));
+        await doxaApi.updateSearchMethods(token, jobPostId.trim(), methods);
+        setSubmitted(true);
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Failed to submit strategy."
+        );
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+    setSubmitted(true);
+  }
 
   return (
     <DoxaShell defaultRole="recruiter">
@@ -59,14 +96,30 @@ export default function RecruiterStrategyPage() {
               suggestions.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setSubmitted(true)}
-            className="cursor-pointer rounded-[10px] bg-[#7A1F3D] px-[14px] py-[10px] text-[13px] font-bold text-[#FDFDFD]"
-          >
-            Submit strategy to HR
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {isLive && (
+              <input
+                type="text"
+                value={jobPostId}
+                onChange={(e) => setJobPostId(e.target.value)}
+                placeholder="Job Post UUID..."
+                className="h-[38px] rounded-[10px] border border-[#BB8E9B] bg-[#FDFDFD] px-3 text-[12px]"
+              />
+            )}
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleSubmitStrategy}
+              className="cursor-pointer rounded-[10px] bg-[#7A1F3D] px-[14px] py-[10px] text-[13px] font-bold text-[#FDFDFD] disabled:opacity-60"
+            >
+              {saving ? "Submitting..." : "Submit strategy to HR"}
+            </button>
+          </div>
         </div>
+
+        {error && (
+          <p className="text-[12px] font-semibold text-[#7A1F3D]">{error}</p>
+        )}
 
         {submitted && (
           <p className="rounded-[12px] border border-[#BB8E9B] bg-[#F1E4E7]/60 px-4 py-2 text-[12px] font-bold text-[#7A1F3D]">

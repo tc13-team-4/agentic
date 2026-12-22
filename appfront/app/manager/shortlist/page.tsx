@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { DoxaShell } from "@/components/layout/DoxaShell";
+import { useDoxaDemo } from "@/lib/workspace/demo-store";
+import { doxaApi } from "@/lib/api/doxa-api";
 
 type Opinion = "Favorable" | "Reserve" | "Unfavorable";
 
@@ -39,8 +41,77 @@ const CANDIDATES: ShortlistCandidate[] = [
 ];
 
 export default function ManagerShortlistPage() {
+  const { state } = useDoxaDemo();
+  const isLive = Boolean(state.session?.accessToken);
+
+  const [liveCandidates, setLiveCandidates] = useState<ShortlistCandidate[] | null>(
+    null
+  );
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [opinions, setOpinions] = useState<Record<string, Opinion>>({});
   const [comments, setComments] = useState<Record<string, string>>({});
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const token = state.session?.accessToken;
+    if (!token) return;
+    let active = true;
+    const run = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const rows = await doxaApi.listApplications(token);
+        if (!active) return;
+        const filtered = rows.filter(
+          (a) =>
+            a.review_status === "pending_manager" ||
+            a.review_status === "advanced"
+        );
+        setLiveCandidates(
+          filtered.map((a) => ({
+            id: a.id,
+            name: `Candidate ${a.candidate_id.slice(0, 8)}`,
+            score: a.review_status === "advanced" ? "Advanced" : "Pending manager",
+            recommendation: a.review_status.replace(/_/g, " "),
+            summary: `Application ${a.id.slice(0, 8)} · Submitted ${new Date(a.submitted_at).toLocaleDateString()}`,
+          }))
+        );
+      } catch (err) {
+        if (active) {
+          setError(
+            err instanceof Error ? err.message : "Failed to load shortlist."
+          );
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void run();
+    return () => {
+      active = false;
+    };
+  }, [state.session?.accessToken]);
+
+  async function handleManagerDecision(id: string, status: "advanced" | "rejected") {
+    const token = state.session?.accessToken;
+    if (!token) return;
+    setSavingId(id);
+    setError(null);
+    try {
+      await doxaApi.managerDecisionOnApplication(token, id, { status });
+      setNotice(`Recorded manager decision (${status}) for ${id.slice(0, 8)}.`);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to record decision."
+      );
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  const cards = isLive ? (liveCandidates ?? []) : CANDIDATES;
 
   return (
     <DoxaShell defaultRole="manager">
@@ -57,8 +128,23 @@ export default function ManagerShortlistPage() {
           </Link>
         </div>
 
+        {error && (
+          <p className="text-[12px] font-semibold text-[#7A1F3D]">{error}</p>
+        )}
+        {notice && (
+          <p className="text-[12px] font-semibold text-emerald-700">{notice}</p>
+        )}
+        {isLive && loading ? (
+          <p className="text-[12px] text-[#BB8E9B]">
+            Loading shortlisted candidates...
+          </p>
+        ) : cards.length === 0 ? (
+          <p className="rounded-[12px] border border-dashed border-[#BB8E9B] p-4 text-[12px] text-[#002150]/75">
+            No applications pending manager decision.
+          </p>
+        ) : (
         <div className="grid gap-[14px] lg:grid-cols-3">
-          {CANDIDATES.map((c) => (
+          {cards.map((c) => (
             <article
               key={c.id}
               className="flex flex-col gap-[8px] rounded-[14px] border border-[#F1E4E7] bg-[#FDFDFD] p-[14px] shadow-[0px_4px_16px_0px_rgba(0,33,80,0.08)]"
@@ -112,15 +198,42 @@ export default function ManagerShortlistPage() {
                 />
               </div>
 
-              <Link
-                href="/decision/compare"
-                className="mt-auto w-fit rounded-[10px] border border-[#7A1F3D] bg-[#FDFDFD] px-[14px] py-[9px] text-[13px] font-bold text-[#7A1F3D]"
-              >
-                Open full file
-              </Link>
+              <div className="mt-auto flex flex-wrap gap-2">
+                {isLive && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={savingId === c.id}
+                      onClick={() => handleManagerDecision(c.id, "advanced")}
+                      className="cursor-pointer rounded-[10px] bg-[#7A1F3D] px-3 py-2 text-[12px] font-bold text-[#FDFDFD] disabled:opacity-60"
+                    >
+                      Advance
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingId === c.id}
+                      onClick={() => handleManagerDecision(c.id, "rejected")}
+                      className="cursor-pointer rounded-[10px] border border-[#7A1F3D] px-3 py-2 text-[12px] font-bold text-[#7A1F3D] disabled:opacity-60"
+                    >
+                      Reject
+                    </button>
+                  </>
+                )}
+                <Link
+                  href={
+                    isLive
+                      ? `/decision/compare?applicationId=${c.id}`
+                      : "/decision/compare"
+                  }
+                  className="w-fit rounded-[10px] border border-[#7A1F3D] bg-[#FDFDFD] px-[14px] py-[9px] text-[13px] font-bold text-[#7A1F3D]"
+                >
+                  Open full file
+                </Link>
+              </div>
             </article>
           ))}
         </div>
+        )}
 
         <p className="text-[12px] font-bold text-[#7A1F3D]">
           Your opinion is one of two approvals. HR also decides. The process

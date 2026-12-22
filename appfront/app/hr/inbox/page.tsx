@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { DoxaShell } from "@/components/layout/DoxaShell";
+import { useDoxaDemo } from "@/lib/workspace/demo-store";
+import { doxaApi } from "@/lib/api/doxa-api";
 
 type InboxType = "ALL" | "REQUEST" | "PROFILE" | "STRATEGY" | "FINAL DECISION";
 
@@ -52,8 +54,65 @@ const TABS: Array<{ id: InboxType; label: string }> = [
 ];
 
 export default function HrInboxPage() {
+  const { state } = useDoxaDemo();
   const [tab, setTab] = useState<InboxType>("ALL");
-  const visible = ITEMS.filter((i) => tab === "ALL" || i.type === tab);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [liveItems, setLiveItems] = useState<typeof ITEMS>([]);
+
+  const isLive = Boolean(state.session?.accessToken);
+
+  useEffect(() => {
+    const token = state.session?.accessToken;
+    if (!token) return;
+    let active = true;
+    const run = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const [requests, advancedApps] = await Promise.all([
+          doxaApi.listManagerRequests(token),
+          doxaApi.listAdvancedApplications(token).catch(() => []),
+        ]);
+        if (!active) return;
+        const reqItems = requests
+          .filter(
+            (r) =>
+              r.status === "pending" || r.status === "returned_for_clarification"
+          )
+          .map((r) => ({
+            id: r.id,
+            type: "REQUEST" as const,
+            title: `${r.job_title} ×${r.number_of_positions}`,
+            waiting: r.status.replace(/_/g, " "),
+            href: `/hr/requests/review?id=${r.id}`,
+          }));
+        const appItems = advancedApps.map((a) => ({
+          id: a.id,
+          type: "FINAL DECISION" as const,
+          title: `Application ${a.id.slice(0, 8)} · ${a.review_status}`,
+          waiting: "Ready for final review",
+          href: `/decision/compare?applicationId=${a.id}`,
+        }));
+        setLiveItems([...reqItems, ...appItems]);
+      } catch (err) {
+        if (active) {
+          setError(
+            err instanceof Error ? err.message : "Failed to load HR inbox."
+          );
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void run();
+    return () => {
+      active = false;
+    };
+  }, [state.session?.accessToken]);
+
+  const sourceItems = isLive ? liveItems : ITEMS;
+  const visible = sourceItems.filter((i) => tab === "ALL" || i.type === tab);
 
   return (
     <DoxaShell defaultRole="hrd">
@@ -83,7 +142,14 @@ export default function HrInboxPage() {
         </div>
 
         <div className="flex flex-col gap-[8px] rounded-[14px] border border-[#F1E4E7] bg-[#FDFDFD] p-[14px] shadow-[0px_4px_16px_0px_rgba(0,33,80,0.08)]">
-          {visible.length === 0 ? (
+          {error && (
+            <p className="text-[12px] font-semibold text-[#7A1F3D]">{error}</p>
+          )}
+          {isLive && loading ? (
+            <p className="py-6 text-center text-[12px] text-[#BB8E9B]">
+              Loading HR inbox...
+            </p>
+          ) : visible.length === 0 ? (
             <p className="py-6 text-center text-[12px] text-[#BB8E9B]">
               Nothing waiting in this category.
             </p>

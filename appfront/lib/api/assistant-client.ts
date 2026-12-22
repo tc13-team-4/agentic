@@ -1,3 +1,4 @@
+import axios from "axios";
 import type { DoxaRoleId } from "@/lib/workspace/roles";
 
 export type AssistantRole =
@@ -69,17 +70,18 @@ export async function sendAssistantTurn(
   const aiBase = process.env.NEXT_PUBLIC_AI_BASE_URL;
   if (aiBase) {
     try {
-      const res = await fetch(`${aiBase}/assistant/chat`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify(turn),
-      });
-      if (res.ok) {
-        return (await res.json()) as ChatReply;
-      }
+      const { data } = await axios.post<ChatReply>(
+        `${aiBase}/assistant/chat`,
+        turn,
+        {
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          timeout: 15000,
+        }
+      );
+      return data;
     } catch {
       // Fall back to local contract-compatible assistant if AI server is offline
     }

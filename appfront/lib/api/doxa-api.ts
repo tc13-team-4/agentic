@@ -1,3 +1,7 @@
+import { apiClient } from "@/lib/api/axios-client";
+
+export { API_BASE_URL, ApiClientError, apiClient } from "@/lib/api/axios-client";
+
 export type AccountRole =
   | "hiring_manager"
   | "hr_director"
@@ -25,10 +29,14 @@ export type ReviewStatus =
   | "advanced"
   | "rejected";
 
+export type InterviewResponseStatus = "pending" | "accepted" | "refused";
+export type OverallAssessment = "excellent" | "good" | "average" | "poor";
+export type CriterionMarkStatus = "draft" | "submitted";
+
 export interface LoginRequest {
   email: string;
   password: string;
-  role: AccountRole;
+  role?: AccountRole;
 }
 
 export interface LoginResponse {
@@ -110,6 +118,13 @@ export interface ApiApplication {
   review_updated_at: string | null;
 }
 
+export interface CreateApplicationInput {
+  job_post_id: string;
+  candidate_id: string;
+  resume_url: string;
+  documents?: Array<{ name: string; url: string }>;
+}
+
 export interface ApiUser {
   id: string;
   name: string;
@@ -119,121 +134,277 @@ export interface ApiUser {
   updated_at: string;
 }
 
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "https://tc-backend-tx89.onrender.com";
+export interface ApiInterview {
+  id: string;
+  round_id: string;
+  application_id: string;
+  candidate_id: string;
+  job_post_id: string;
+  job_post_version: number;
+  interview_type_id: string;
+  evaluator_id: string;
+  scheduled_at: string;
+  status: "scheduled" | "not_scheduled";
+  candidate_response: InterviewResponseStatus;
+  location: string | null;
+  type: string | null;
+  created_at: string;
+  updated_at: string;
+}
 
-async function apiRequest<T>(
-  path: string,
-  options: RequestInit = {},
-  token?: string
-): Promise<T> {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    ...(options.headers as Record<string, string> | undefined),
-  };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
+export interface CreateInterviewInput {
+  round_id: string;
+  application_id: string;
+  interview_type_id: string;
+  evaluator_id: string;
+  scheduled_at: string;
+  location?: string | null;
+  type?: string | null;
+}
 
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers,
-  });
+export interface UpdateInterviewScheduleInput {
+  evaluator_id?: string;
+  scheduled_at?: string;
+}
 
-  if (!res.ok) {
-    let message = `API error (${res.status})`;
-    try {
-      const errBody = (await res.json()) as {
-        error?: { code?: string; message?: string };
-      };
-      if (errBody?.error?.message) {
-        message = `${errBody.error.message}${errBody.error.code ? ` [${errBody.error.code}]` : ""}`;
-      }
-    } catch {
-      // keep default message
-    }
-    throw new Error(message);
-  }
+export interface CreateEvaluationInput {
+  skill_assessed: string;
+  score?: number | null;
+  max_score?: number;
+  observations: string;
+  reasoning: string;
+  overall_assessment?: OverallAssessment | null;
+}
 
-  if (res.status === 204) {
-    return undefined as T;
-  }
-  return (await res.json()) as T;
+export interface ApiEvaluation {
+  id: string;
+  interview_id: string;
+  evaluator_id: string;
+  skill_assessed: string;
+  score: number | null;
+  max_score: number;
+  observations: string;
+  reasoning: string;
+  overall_assessment: OverallAssessment | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ApiFinalistCriterionMark {
+  id: string;
+  application_id: string;
+  criterion: string;
+  author_id: string;
+  author_role: AccountRole;
+  status: CriterionMarkStatus;
+  percentage: number | null;
+  note: string | null;
+  evidence_revision: number;
+  current_revision: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ApiFinalistCriterionMarkRevision {
+  id: string;
+  mark_id: string;
+  revision_number: number;
+  application_id: string;
+  criterion: string;
+  author_id: string;
+  author_role: AccountRole;
+  status: CriterionMarkStatus;
+  percentage: number | null;
+  note: string | null;
+  evidence_revision: number;
+  created_at: string;
+}
+
+export interface ApiCriterionStatusSummary {
+  criterion: string;
+  manager_status?: CriterionMarkStatus | null;
+  hr_status?: CriterionMarkStatus | null;
+  disagreement?: boolean;
+  [key: string]: unknown;
+}
+
+export interface ApiApplicationFinalistMarksResponse {
+  application_id: string;
+  evidence_revision: number;
+  marks: ApiFinalistCriterionMark[];
+  criteria: ApiCriterionStatusSummary[];
+}
+
+function authConfig(token?: string) {
+  return token
+    ? { headers: { Authorization: `Bearer ${token}` } }
+    : undefined;
 }
 
 export const doxaApi = {
-  health: () =>
-    fetch(`${API_BASE_URL}/health`).then((r) => (r.ok ? r.text() : "DOWN")),
+  health: async (): Promise<string> => {
+    try {
+      const { data } = await apiClient.get<string>("/health", {
+        responseType: "text",
+      });
+      return data;
+    } catch {
+      return "DOWN";
+    }
+  },
 
-  login: (payload: LoginRequest) =>
-    apiRequest<LoginResponse>("/login", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
+  authHealth: async (token?: string): Promise<unknown> => {
+    const { data } = await apiClient.get("/auth", authConfig(token));
+    return data;
+  },
 
-  listUsers: (token: string) => apiRequest<ApiUser[]>("/users", {}, token),
+  login: async (payload: LoginRequest): Promise<LoginResponse> => {
+    if (payload.role) {
+      const { data } = await apiClient.post<LoginResponse>("/login", payload);
+      return data;
+    }
 
-  listManagerRequests: (token: string) =>
-    apiRequest<ApiManagerRequest[]>("/manager-requests", {}, token),
+    const roles: AccountRole[] = [
+      "hr_director",
+      "hiring_manager",
+      "internal_recruiter",
+      "internal_evaluator",
+      "operational_assessor",
+      "candidate",
+    ];
+    let lastError: unknown;
+    for (const candidateRole of roles) {
+      try {
+        const { data } = await apiClient.post<LoginResponse>("/login", {
+          email: payload.email,
+          password: payload.password,
+          role: candidateRole,
+        });
+        return data;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw lastError;
+  },
 
-  getManagerRequest: (token: string, id: string) =>
-    apiRequest<ApiManagerRequest>(`/manager-requests/${id}`, {}, token),
+  listUsers: async (token?: string): Promise<ApiUser[]> => {
+    const { data } = await apiClient.get<ApiUser[]>("/users", authConfig(token));
+    return data;
+  },
 
-  createManagerRequest: (token: string, payload: ManagerRequestInput) =>
-    apiRequest<ApiManagerRequest>(
+  deleteUser: async (token: string | undefined, id: string): Promise<void> => {
+    await apiClient.delete(`/users/${id}`, authConfig(token));
+  },
+
+  listManagerRequests: async (token?: string): Promise<ApiManagerRequest[]> => {
+    const { data } = await apiClient.get<ApiManagerRequest[]>(
       "/manager-requests",
-      { method: "POST", body: JSON.stringify(payload) },
-      token
-    ),
+      authConfig(token)
+    );
+    return data;
+  },
 
-  updateManagerRequest: (
-    token: string,
+  getManagerRequest: async (
+    token: string | undefined,
+    id: string
+  ): Promise<ApiManagerRequest> => {
+    const { data } = await apiClient.get<ApiManagerRequest>(
+      `/manager-requests/${id}`,
+      authConfig(token)
+    );
+    return data;
+  },
+
+  createManagerRequest: async (
+    token: string | undefined,
+    payload: ManagerRequestInput
+  ): Promise<ApiManagerRequest> => {
+    const { data } = await apiClient.post<ApiManagerRequest>(
+      "/manager-requests",
+      payload,
+      authConfig(token)
+    );
+    return data;
+  },
+
+  updateManagerRequest: async (
+    token: string | undefined,
     id: string,
     payload: ManagerRequestInput
-  ) =>
-    apiRequest<ApiManagerRequest>(
+  ): Promise<ApiManagerRequest> => {
+    const { data } = await apiClient.put<ApiManagerRequest>(
       `/manager-requests/${id}`,
-      { method: "PUT", body: JSON.stringify(payload) },
-      token
-    ),
+      payload,
+      authConfig(token)
+    );
+    return data;
+  },
 
-  approveManagerRequest: (token: string, id: string, note?: string) =>
-    apiRequest<ApiManagerRequest>(
+  deleteManagerRequest: async (
+    token: string | undefined,
+    id: string
+  ): Promise<void> => {
+    await apiClient.delete(`/manager-requests/${id}`, authConfig(token));
+  },
+
+  approveManagerRequest: async (
+    token: string | undefined,
+    id: string,
+    note?: string
+  ): Promise<ApiManagerRequest> => {
+    const { data } = await apiClient.post<ApiManagerRequest>(
       `/manager-requests/${id}/approve`,
-      { method: "POST", body: JSON.stringify({ note: note ?? null }) },
-      token
-    ),
+      { note: note ?? null },
+      authConfig(token)
+    );
+    return data;
+  },
 
-  rejectManagerRequest: (token: string, id: string, note?: string) =>
-    apiRequest<ApiManagerRequest>(
+  rejectManagerRequest: async (
+    token: string | undefined,
+    id: string,
+    note?: string
+  ): Promise<ApiManagerRequest> => {
+    const { data } = await apiClient.post<ApiManagerRequest>(
       `/manager-requests/${id}/reject`,
-      { method: "POST", body: JSON.stringify({ note: note ?? null }) },
-      token
-    ),
+      { note: note ?? null },
+      authConfig(token)
+    );
+    return data;
+  },
 
-  returnManagerRequest: (token: string, id: string, reason: string) =>
-    apiRequest<ApiManagerRequest>(
+  returnManagerRequest: async (
+    token: string | undefined,
+    id: string,
+    reason: string
+  ): Promise<ApiManagerRequest> => {
+    const { data } = await apiClient.post<ApiManagerRequest>(
       `/manager-requests/${id}/return`,
-      { method: "POST", body: JSON.stringify({ reason }) },
-      token
-    ),
+      { reason },
+      authConfig(token)
+    );
+    return data;
+  },
 
-  createJobPost: (
-    token: string,
+  createJobPost: async (
+    token: string | undefined,
     payload: {
       manager_request_id: string;
       location: string;
       terms_of_employment?: string | null;
     }
-  ) =>
-    apiRequest<ApiJobPost>(
+  ): Promise<ApiJobPost> => {
+    const { data } = await apiClient.post<ApiJobPost>(
       "/job-posts",
-      { method: "POST", body: JSON.stringify(payload) },
-      token
-    ),
+      payload,
+      authConfig(token)
+    );
+    return data;
+  },
 
-  updateJobPost: (
-    token: string,
+  updateJobPost: async (
+    token: string | undefined,
     id: string,
     payload: {
       title: string;
@@ -242,67 +413,250 @@ export const doxaApi = {
       qualifications: string;
       terms_of_employment?: string | null;
     }
-  ) =>
-    apiRequest<ApiJobPost>(
+  ): Promise<ApiJobPost> => {
+    const { data } = await apiClient.put<ApiJobPost>(
       `/job-posts/${id}`,
-      { method: "PUT", body: JSON.stringify(payload) },
-      token
-    ),
-
-  updateSearchMethods: (token: string, id: string, methods: SearchMethod[]) =>
-    apiRequest<ApiJobPost>(
-      `/job-posts/${id}/search-methods`,
-      { method: "PUT", body: JSON.stringify({ methods }) },
-      token
-    ),
-
-  approveSearchMethods: (token: string, id: string) =>
-    apiRequest<ApiJobPost>(
-      `/job-posts/${id}/search-methods/approve`,
-      { method: "POST" },
-      token
-    ),
-
-  rejectSearchMethods: (token: string, id: string) =>
-    apiRequest<ApiJobPost>(
-      `/job-posts/${id}/search-methods/reject`,
-      { method: "POST" },
-      token
-    ),
-
-  listApplications: (token: string, jobPostId?: string) => {
-    const qs = jobPostId ? `?job_post_id=${encodeURIComponent(jobPostId)}` : "";
-    return apiRequest<ApiApplication[]>(`/applications${qs}`, {}, token);
+      payload,
+      authConfig(token)
+    );
+    return data;
   },
 
-  listAdvancedApplications: (token: string) =>
-    apiRequest<ApiApplication[]>("/applications/advanced", {}, token),
+  updateSearchMethods: async (
+    token: string | undefined,
+    id: string,
+    methods: SearchMethod[]
+  ): Promise<ApiJobPost> => {
+    const { data } = await apiClient.put<ApiJobPost>(
+      `/job-posts/${id}/search-methods`,
+      { methods },
+      authConfig(token)
+    );
+    return data;
+  },
 
-  reviewApplication: (
-    token: string,
+  approveSearchMethods: async (
+    token: string | undefined,
+    id: string
+  ): Promise<ApiJobPost> => {
+    const { data } = await apiClient.post<ApiJobPost>(
+      `/job-posts/${id}/search-methods/approve`,
+      undefined,
+      authConfig(token)
+    );
+    return data;
+  },
+
+  rejectSearchMethods: async (
+    token: string | undefined,
+    id: string
+  ): Promise<ApiJobPost> => {
+    const { data } = await apiClient.post<ApiJobPost>(
+      `/job-posts/${id}/search-methods/reject`,
+      undefined,
+      authConfig(token)
+    );
+    return data;
+  },
+
+  listApplications: async (
+    token?: string,
+    jobPostId?: string
+  ): Promise<ApiApplication[]> => {
+    const { data } = await apiClient.get<ApiApplication[]>("/applications", {
+      ...(authConfig(token) ?? {}),
+      params: jobPostId ? { job_post_id: jobPostId } : undefined,
+    });
+    return data;
+  },
+
+  createApplication: async (
+    token: string | undefined,
+    payload: CreateApplicationInput
+  ): Promise<ApiApplication> => {
+    const { data } = await apiClient.post<ApiApplication>(
+      "/applications",
+      payload,
+      authConfig(token)
+    );
+    return data;
+  },
+
+  listAdvancedApplications: async (
+    token?: string
+  ): Promise<ApiApplication[]> => {
+    const { data } = await apiClient.get<ApiApplication[]>(
+      "/applications/advanced",
+      authConfig(token)
+    );
+    return data;
+  },
+
+  reviewApplication: async (
+    token: string | undefined,
     id: string,
     payload: {
-      status: "pending_manager" | "advanced" | "rejected";
+      status: ReviewStatus;
       advancement_documents?: string[] | null;
     }
-  ) =>
-    apiRequest<ApiApplication>(
+  ): Promise<ApiApplication> => {
+    const { data } = await apiClient.put<ApiApplication>(
       `/applications/${id}/review`,
-      { method: "PUT", body: JSON.stringify(payload) },
-      token
-    ),
+      payload,
+      authConfig(token)
+    );
+    return data;
+  },
 
-  managerDecisionOnApplication: (
-    token: string,
+  managerDecisionOnApplication: async (
+    token: string | undefined,
     id: string,
     payload: {
       status: "advanced" | "rejected";
       advancement_documents?: string[] | null;
     }
-  ) =>
-    apiRequest<ApiApplication>(
+  ): Promise<ApiApplication> => {
+    const { data } = await apiClient.put<ApiApplication>(
       `/applications/${id}/review/manager-decision`,
-      { method: "PUT", body: JSON.stringify(payload) },
-      token
-    ),
+      payload,
+      authConfig(token)
+    );
+    return data;
+  },
+
+  createInterview: async (
+    token: string | undefined,
+    payload: CreateInterviewInput
+  ): Promise<ApiInterview> => {
+    const { data } = await apiClient.post<ApiInterview>(
+      "/interviews",
+      payload,
+      authConfig(token)
+    );
+    return data;
+  },
+
+  updateInterviewSchedule: async (
+    token: string | undefined,
+    id: string,
+    payload: UpdateInterviewScheduleInput
+  ): Promise<ApiInterview> => {
+    const { data } = await apiClient.patch<ApiInterview>(
+      `/interviews/${id}`,
+      payload,
+      authConfig(token)
+    );
+    return data;
+  },
+
+  respondToInterview: async (
+    token: string | undefined,
+    id: string,
+    candidate_response: "accepted" | "refused"
+  ): Promise<ApiInterview> => {
+    const { data } = await apiClient.put<ApiInterview>(
+      `/interviews/${id}/response`,
+      { candidate_response },
+      authConfig(token)
+    );
+    return data;
+  },
+
+  evaluateInterview: async (
+    token: string | undefined,
+    id: string,
+    payload: CreateEvaluationInput
+  ): Promise<ApiEvaluation> => {
+    const { data } = await apiClient.post<ApiEvaluation>(
+      `/interviews/${id}/evaluate`,
+      payload,
+      authConfig(token)
+    );
+    return data;
+  },
+
+  listFinalistMarks: async (
+    token: string | undefined,
+    applicationId: string
+  ): Promise<ApiApplicationFinalistMarksResponse> => {
+    const { data } = await apiClient.get<ApiApplicationFinalistMarksResponse>(
+      `/applications/${applicationId}/finalist-marks`,
+      authConfig(token)
+    );
+    return data;
+  },
+
+  saveFinalistMarkDraft: async (
+    token: string | undefined,
+    applicationId: string,
+    criterion: string,
+    payload: { percentage?: number | null; note?: string | null }
+  ): Promise<ApiFinalistCriterionMark> => {
+    const { data } = await apiClient.put<ApiFinalistCriterionMark>(
+      `/applications/${applicationId}/finalist-marks/${encodeURIComponent(criterion)}/draft`,
+      payload,
+      authConfig(token)
+    );
+    return data;
+  },
+
+  submitFinalistMark: async (
+    token: string | undefined,
+    applicationId: string,
+    criterion: string,
+    payload: {
+      percentage: number;
+      note: string;
+      expected_evidence_revision?: number | null;
+    }
+  ): Promise<ApiFinalistCriterionMark> => {
+    const { data } = await apiClient.post<ApiFinalistCriterionMark>(
+      `/applications/${applicationId}/finalist-marks/${encodeURIComponent(criterion)}/submit`,
+      payload,
+      authConfig(token)
+    );
+    return data;
+  },
+
+  listFinalistMarkRevisions: async (
+    token: string | undefined,
+    applicationId: string,
+    criterion: string
+  ): Promise<ApiFinalistCriterionMarkRevision[]> => {
+    const { data } = await apiClient.get<ApiFinalistCriterionMarkRevision[]>(
+      `/applications/${applicationId}/finalist-marks/${encodeURIComponent(criterion)}/revisions`,
+      authConfig(token)
+    );
+    return data;
+  },
+
+  updateFinalistMarkDraftById: async (
+    token: string | undefined,
+    markId: string,
+    payload: { percentage?: number | null; note?: string | null }
+  ): Promise<ApiFinalistCriterionMark> => {
+    const { data } = await apiClient.put<ApiFinalistCriterionMark>(
+      `/finalist-marks/${markId}/draft`,
+      payload,
+      authConfig(token)
+    );
+    return data;
+  },
+
+  submitFinalistMarkById: async (
+    token: string | undefined,
+    markId: string,
+    payload: {
+      percentage: number;
+      note: string;
+      expected_evidence_revision?: number | null;
+    }
+  ): Promise<ApiFinalistCriterionMark> => {
+    const { data } = await apiClient.post<ApiFinalistCriterionMark>(
+      `/finalist-marks/${markId}/submit`,
+      payload,
+      authConfig(token)
+    );
+    return data;
+  },
 };

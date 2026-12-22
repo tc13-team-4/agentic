@@ -1,9 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DoxaShell } from "@/components/layout/DoxaShell";
+import { useDoxaDemo } from "@/lib/workspace/demo-store";
+import { doxaApi, type ApiManagerRequest } from "@/lib/api/doxa-api";
 
 export default function RecruiterPostingPage() {
+  const { state } = useDoxaDemo();
+  const isLive = Boolean(state.session?.accessToken);
+
+  const [approvedRequests, setApprovedRequests] = useState<ApiManagerRequest[]>([]);
+  const [selectedRequestId, setSelectedRequestId] = useState("");
+  const [createdJobPostId, setCreatedJobPostId] = useState<string | null>(null);
   const [title, setTitle] = useState("Backend Developer");
   const [responsibilities, setResponsibilities] = useState(
     "Design REST APIs, maintain PostgreSQL schemas, and collaborate with QA."
@@ -14,6 +22,68 @@ export default function RecruiterPostingPage() {
   );
   const [terms, setTerms] = useState("Full-time CDI · Competitive salary");
   const [status, setStatus] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const token = state.session?.accessToken;
+    if (!token) return;
+    doxaApi
+      .listManagerRequests(token)
+      .then((rows) => {
+        const approved = rows.filter((r) => r.status === "approved");
+        setApprovedRequests(approved);
+        if (approved.length > 0) {
+          setSelectedRequestId(approved[0].id);
+          setTitle(approved[0].job_title);
+          setResponsibilities(approved[0].job_responsibility);
+          setQualifications(approved[0].required_skills.join(", "));
+        }
+      })
+      .catch(() => {
+        // Keep form editable even if listing fails
+      });
+  }, [state.session?.accessToken]);
+
+  async function handlePublishOrSave() {
+    const token = state.session?.accessToken;
+    if (!token) {
+      setStatus("Sent to HR Director for approval.");
+      return;
+    }
+    setError(null);
+    setSaving(true);
+    try {
+      if (!createdJobPostId) {
+        if (!selectedRequestId) {
+          setError("Select an approved manager request first.");
+          return;
+        }
+        const post = await doxaApi.createJobPost(token, {
+          manager_request_id: selectedRequestId,
+          location,
+          terms_of_employment: terms || null,
+        });
+        setCreatedJobPostId(post.id);
+        setStatus(`Created job post (${post.id.slice(0, 8)}) in backend.`);
+      } else {
+        const updated = await doxaApi.updateJobPost(token, createdJobPostId, {
+          title,
+          description: responsibilities,
+          location,
+          qualifications,
+          terms_of_employment: terms || null,
+        });
+        setStatus(`Updated job post (${updated.id.slice(0, 8)}) in backend.`);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to save job posting."
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <DoxaShell defaultRole="recruiter">
@@ -30,6 +100,29 @@ export default function RecruiterPostingPage() {
         <div className="grid gap-[14px] lg:grid-cols-[1fr_340px]">
           <section className="flex flex-col gap-[10px] rounded-[14px] border border-[#F1E4E7] bg-[#FDFDFD] p-[16px] shadow-[0px_4px_16px_0px_rgba(0,33,80,0.08)]">
             <h2 className="text-[15px] font-bold text-[#002150]">Posting</h2>
+
+            {isLive && (
+              <div>
+                <label className="mb-1 block text-[12px] font-bold text-[#002150]">
+                  Approved manager request
+                </label>
+                <select
+                  value={selectedRequestId}
+                  onChange={(e) => setSelectedRequestId(e.target.value)}
+                  className="h-[36px] w-full rounded-[8px] border border-[#BB8E9B] bg-[#FDFDFD] px-[10px] text-[13px]"
+                >
+                  {approvedRequests.length === 0 ? (
+                    <option value="">No approved requests found</option>
+                  ) : (
+                    approvedRequests.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.job_title} ({r.number_of_positions})
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+            )}
 
             <div>
               <label className="mb-1 block text-[12px] font-bold text-[#002150]">
@@ -104,6 +197,11 @@ export default function RecruiterPostingPage() {
             </p>
             <p className="text-[12px] text-[#002150]">✓ Terms of employment</p>
 
+            {error && (
+              <p className="mt-2 text-[12px] font-semibold text-[#7A1F3D]">
+                {error}
+              </p>
+            )}
             {status && (
               <p className="mt-2 text-[12px] font-semibold text-emerald-700">
                 {status}
@@ -120,10 +218,17 @@ export default function RecruiterPostingPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setStatus("Sent to HR Director for approval.")}
-                className="cursor-pointer rounded-[10px] bg-[#7A1F3D] px-[14px] py-[9px] text-[13px] font-bold text-[#FDFDFD]"
+                disabled={saving}
+                onClick={handlePublishOrSave}
+                className="cursor-pointer rounded-[10px] bg-[#7A1F3D] px-[14px] py-[9px] text-[13px] font-bold text-[#FDFDFD] disabled:opacity-60"
               >
-                Send to HR
+                {saving
+                  ? "Saving..."
+                  : isLive
+                    ? createdJobPostId
+                      ? "Update posting"
+                      : "Create posting"
+                    : "Send to HR"}
               </button>
             </div>
           </aside>

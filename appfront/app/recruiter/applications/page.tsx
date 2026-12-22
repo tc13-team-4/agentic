@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DoxaShell } from "@/components/layout/DoxaShell";
+import { useDoxaDemo } from "@/lib/workspace/demo-store";
+import { doxaApi, type ApiApplication } from "@/lib/api/doxa-api";
 
 interface CampaignApplication {
   id: string;
@@ -53,13 +55,74 @@ const APPLICATIONS: CampaignApplication[] = [
 ];
 
 export default function RecruiterApplicationsPage() {
+  const { state } = useDoxaDemo();
+  const isLive = Boolean(state.session?.accessToken);
+
+  const [liveApps, setLiveApps] = useState<CampaignApplication[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [versionFilter, setVersionFilter] = useState<"ALL" | "V1" | "V2">("ALL");
   const [selectedId, setSelectedId] = useState(APPLICATIONS[0].id);
   const [opinionQuestion, setOpinionQuestion] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  const filtered = APPLICATIONS.filter((a) => {
+  function mapApiApplication(app: ApiApplication): CampaignApplication {
+    const version = app.job_post_version >= 2 ? "V2" : "V1";
+    const statusMap: Record<
+      ApiApplication["review_status"],
+      CampaignApplication["status"]
+    > = {
+      not_reviewed: "Pending",
+      reviewed: "Pending",
+      pending_manager: "Pending",
+      advanced: "Shortlisted",
+      rejected: "Rejected",
+    };
+    return {
+      id: app.id,
+      candidate: `Candidate ${app.candidate_id.slice(0, 8)}`,
+      pdfCode: app.resume_url ? app.resume_url.split("/").pop() || app.resume_url : "Missing attachment",
+      version,
+      status: statusMap[app.review_status],
+      summary: `Submitted ${new Date(app.submitted_at).toLocaleDateString()} · Review: ${app.review_status.replace(/_/g, " ")}`,
+      hasPdf: Boolean(app.resume_url),
+    };
+  }
+
+  useEffect(() => {
+    const token = state.session?.accessToken;
+    if (!token) return;
+    let active = true;
+    const run = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const rows = await doxaApi.listApplications(token);
+        if (!active) return;
+        const mapped = rows.map(mapApiApplication);
+        setLiveApps(mapped);
+        if (mapped.length > 0) setSelectedId(mapped[0].id);
+      } catch (err) {
+        if (active) {
+          setError(
+            err instanceof Error ? err.message : "Failed to load applications."
+          );
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void run();
+    return () => {
+      active = false;
+    };
+  }, [state.session?.accessToken]);
+
+  const sourceApps = isLive ? (liveApps ?? []) : APPLICATIONS;
+
+  const filtered = sourceApps.filter((a) => {
     const matchesSearch =
       !search.trim() ||
       a.candidate.toLowerCase().includes(search.toLowerCase()) ||
@@ -70,7 +133,7 @@ export default function RecruiterApplicationsPage() {
   });
 
   const active =
-    filtered.find((a) => a.id === selectedId) ?? filtered[0] ?? APPLICATIONS[0];
+    filtered.find((a) => a.id === selectedId) ?? filtered[0] ?? null;
 
   return (
     <DoxaShell defaultRole="recruiter">
@@ -104,6 +167,20 @@ export default function RecruiterApplicationsPage() {
 
         <div className="grid gap-[14px] lg:grid-cols-[1fr_380px]">
           <section className="overflow-x-auto rounded-[14px] border border-[#F1E4E7] bg-[#FDFDFD] p-[14px] shadow-[0px_4px_16px_0px_rgba(0,33,80,0.08)]">
+            {error && (
+              <p className="mb-2 text-[12px] font-semibold text-[#7A1F3D]">
+                {error}
+              </p>
+            )}
+            {isLive && loading ? (
+              <p className="py-6 text-center text-[12px] text-[#BB8E9B]">
+                Loading applications...
+              </p>
+            ) : filtered.length === 0 ? (
+              <p className="py-6 text-center text-[12px] text-[#BB8E9B]">
+                No applications match the current filter.
+              </p>
+            ) : (
             <table className="w-full text-left text-[13px]">
               <thead>
                 <tr className="border-b border-[#F1E4E7] text-[12px] font-bold text-[#7A1F3D]">
@@ -122,7 +199,7 @@ export default function RecruiterApplicationsPage() {
                       setNotice(null);
                     }}
                     className={`cursor-pointer border-b border-[#F1E4E7]/60 transition ${
-                      active.id === app.id
+                      active?.id === app.id
                         ? "bg-[#F1E4E7]/60"
                         : "hover:bg-[#F1E4E7]/25"
                     }`}
@@ -143,9 +220,16 @@ export default function RecruiterApplicationsPage() {
                 ))}
               </tbody>
             </table>
+            )}
           </section>
 
           <aside className="flex flex-col gap-[10px] rounded-[14px] border border-[#F1E4E7] bg-[#FDFDFD] p-[16px] shadow-[0px_4px_16px_0px_rgba(0,33,80,0.08)]">
+            {!active ? (
+              <p className="text-[12px] text-[#BB8E9B]">
+                Select an application to inspect details.
+              </p>
+            ) : (
+              <>
             <div className="flex items-center justify-between">
               <h2 className="text-[15px] font-bold text-[#002150]">
                 {active.candidate} · {active.pdfCode}
@@ -181,9 +265,43 @@ export default function RecruiterApplicationsPage() {
               />
               <button
                 type="button"
-                onClick={() => {
+                disabled={submitting}
+                onClick={async () => {
                   if (!opinionQuestion.trim()) {
                     setNotice("Enter a specific question before forwarding.");
+                    return;
+                  }
+                  const token = state.session?.accessToken;
+                  if (token && active) {
+                    setSubmitting(true);
+                    try {
+                      const updated = await doxaApi.reviewApplication(
+                        token,
+                        active.id,
+                        { status: "pending_manager" }
+                      );
+                      setLiveApps((prev) =>
+                        prev
+                          ? prev.map((item) =>
+                              item.id === updated.id
+                                ? mapApiApplication(updated)
+                                : item
+                            )
+                          : prev
+                      );
+                      setNotice(
+                        `Forwarded ${active.candidate} (${active.pdfCode}) to Hiring Manager via backend.`
+                      );
+                      setOpinionQuestion("");
+                    } catch (err) {
+                      setNotice(
+                        err instanceof Error
+                          ? err.message
+                          : "Failed to forward application."
+                      );
+                    } finally {
+                      setSubmitting(false);
+                    }
                     return;
                   }
                   setNotice(
@@ -191,9 +309,9 @@ export default function RecruiterApplicationsPage() {
                   );
                   setOpinionQuestion("");
                 }}
-                className="mt-2 w-full cursor-pointer rounded-[10px] bg-[#7A1F3D] px-3 py-2 text-[12px] font-bold text-[#FDFDFD]"
+                className="mt-2 w-full cursor-pointer rounded-[10px] bg-[#7A1F3D] px-3 py-2 text-[12px] font-bold text-[#FDFDFD] disabled:opacity-60"
               >
-                Request manager opinion
+                {submitting ? "Forwarding..." : "Request manager opinion"}
               </button>
               {notice && (
                 <p className="mt-2 text-[12px] font-semibold text-[#7A1F3D]">
@@ -201,6 +319,8 @@ export default function RecruiterApplicationsPage() {
                 </p>
               )}
             </div>
+              </>
+            )}
           </aside>
         </div>
       </div>
