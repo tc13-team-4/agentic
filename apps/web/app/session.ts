@@ -9,7 +9,7 @@ export const demoEnabled = () =>
 export function assistantOwner(user: components["schemas"]["Identity"]) {
   return demoEnabled() &&
     process.env.DOXA_ASSISTANT_TOKEN &&
-    (user.role === "manager" || user.role === "hr")
+    ["manager", "hr", "coordinator"].includes(user.role)
     ? user.id
     : undefined;
 }

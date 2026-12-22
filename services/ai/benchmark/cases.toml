@@ -1,0 +1,331 @@
+# Labeled questions over cvs.toml. Labels come from reading the CVs, not from
+# what the search returns.
+#
+# relevant: every line that states an asked skill, tool, field or employer's
+#   field, in the kinds of evidence the question asks for, in either language.
+# supports: CVs where one job, course or project establishes the whole question.
+#   For a single topic, any CV that states it in an asked kind.
+
+[[case]]
+id = "combined-en"
+type = "combined use"
+language = "en"
+question = "Which CVs mention Power BI and banking? Show whether Power BI was used on the banking project."
+supports = ["CV-9604"]
+relevant = [
+  ["CV-9601", "Built Power BI dashboards on network quality for regional managers"],
+  ["CV-9601", "E-banking adoption survey during a student hackathon, 2018"],
+  ["CV-9601", "SQL, Excel, Power BI"],
+  ["CV-9602", "Analyste d'exploitation, Banque Inventée, 2018 - 2022"],
+  ["CV-9602", "Scripts de contrôle des transactions bancaires"],
+  ["CV-9602", "Analyse de l'attrition des employés avec Power BI, 2021"],
+  ["CV-9603", "Power BI, SQL, Tableau"],
+  ["CV-9603", "Analysis of banking indicators for two retail clients"],
+  ["CV-9604", "Data analyst, Sample Savings Bank"],
+  ["CV-9604", "- Power BI reports on loan arrears for the credit committee"],
+  ["CV-9605", "Janvier 2021 - présent : ingénieur données, Banque Exemple"],
+  ["CV-9605", "Automatisation en Python du rapprochement des opérations bancaires"],
+  ["CV-9606", "Teller, Sample Bank, 2019 - 2023"],
+  ["CV-9611", "Certification Power BI, 2022"],
+  ["CV-9613", "- Détection de fraude bancaire par apprentissage automatique en Python"],
+  ["CV-9613", "Python, SQL, Power BI"],
+]
+
+[[case]]
+id = "combined-fr"
+type = "combined use"
+language = "fr"
+question = "Qui a utilisé Power BI dans le même projet que la banque ?"
+supports = ["CV-9604"]
+relevant = [
+  ["CV-9601", "Built Power BI dashboards on network quality for regional managers"],
+  ["CV-9601", "E-banking adoption survey during a student hackathon, 2018"],
+  ["CV-9601", "SQL, Excel, Power BI"],
+  ["CV-9602", "Analyste d'exploitation, Banque Inventée, 2018 - 2022"],
+  ["CV-9602", "Scripts de contrôle des transactions bancaires"],
+  ["CV-9602", "Analyse de l'attrition des employés avec Power BI, 2021"],
+  ["CV-9603", "Power BI, SQL, Tableau"],
+  ["CV-9603", "Analysis of banking indicators for two retail clients"],
+  ["CV-9604", "Data analyst, Sample Savings Bank"],
+  ["CV-9604", "- Power BI reports on loan arrears for the credit committee"],
+  ["CV-9605", "Janvier 2021 - présent : ingénieur données, Banque Exemple"],
+  ["CV-9605", "Automatisation en Python du rapprochement des opérations bancaires"],
+  ["CV-9606", "Teller, Sample Bank, 2019 - 2023"],
+  ["CV-9611", "Certification Power BI, 2022"],
+  ["CV-9613", "- Détection de fraude bancaire par apprentissage automatique en Python"],
+  ["CV-9613", "Python, SQL, Power BI"],
+]
+
+[[case]]
+id = "python-banking-work-en"
+type = "combined use"
+language = "en"
+question = "Who has professional Python work in banking?"
+supports = ["CV-9605"]
+relevant = [
+  ["CV-9602", "Analyste d'exploitation, Banque Inventée, 2018 - 2022"],
+  ["CV-9602", "Scripts de contrôle des transactions bancaires"],
+  ["CV-9603", "Analysis of banking indicators for two retail clients"],
+  ["CV-9604", "Data analyst, Sample Savings Bank"],
+  ["CV-9605", "Janvier 2021 - présent : ingénieur données, Banque Exemple"],
+  ["CV-9605", "Automatisation en Python du rapprochement des opérations bancaires"],
+  ["CV-9606", "Teller, Sample Bank, 2019 - 2023"],
+  ["CV-9612", "Python scripts that sort claims by urgency"],
+]
+
+[[case]]
+id = "python-banking-work-fr"
+type = "combined use"
+language = "fr"
+question = "Expérience professionnelle de Python en banque, hors formation et projets personnels"
+supports = ["CV-9605"]
+relevant = [
+  ["CV-9602", "Analyste d'exploitation, Banque Inventée, 2018 - 2022"],
+  ["CV-9602", "Scripts de contrôle des transactions bancaires"],
+  ["CV-9603", "Analysis of banking indicators for two retail clients"],
+  ["CV-9604", "Data analyst, Sample Savings Bank"],
+  ["CV-9605", "Janvier 2021 - présent : ingénieur données, Banque Exemple"],
+  ["CV-9605", "Automatisation en Python du rapprochement des opérations bancaires"],
+  ["CV-9606", "Teller, Sample Bank, 2019 - 2023"],
+  ["CV-9612", "Python scripts that sort claims by urgency"],
+]
+
+[[case]]
+id = "sql-telecom-en"
+type = "combined use"
+language = "en"
+question = "SQL used in telecom"
+supports = ["CV-9601"]
+relevant = [
+  ["CV-9601", "Reporting analyst, Fictive Telecom, 2019 - 2022"],
+  ["CV-9601", "Prepared weekly SQL extracts for the operations team"],
+  ["CV-9601", "SQL, Excel, Power BI"],
+  ["CV-9603", "Power BI, SQL, Tableau"],
+  ["CV-9604", "- Monthly reconciliation of customer accounts in SQL"],
+  ["CV-9611", "Requêtes SQL sur les séjours des patients"],
+  ["CV-9613", "Python, SQL, Power BI"],
+]
+
+[[case]]
+id = "python-insurance-undated-en"
+type = "combined use"
+language = "en"
+question = "Who used Python in insurance?"
+supports = ["CV-9612"]
+relevant = [
+  ["CV-9605", "Automatisation en Python du rapprochement des opérations bancaires"],
+  ["CV-9606", "Python for beginners, online course, 2022"],
+  ["CV-9606", "Chess game written in Python, 2023"],
+  ["CV-9612", "Claims analyst at Invented Insurance"],
+  ["CV-9612", "Python scripts that sort claims by urgency"],
+  ["CV-9613", "- Détection de fraude bancaire par apprentissage automatique en Python"],
+  ["CV-9613", "Python, SQL, Power BI"],
+]
+
+[[case]]
+id = "java-banking-separate-en"
+type = "separate projects"
+language = "en"
+question = "Java used in banking"
+supports = []
+relevant = [
+  ["CV-9601", "E-banking adoption survey during a student hackathon, 2018"],
+  ["CV-9602", "Analyste d'exploitation, Banque Inventée, 2018 - 2022"],
+  ["CV-9602", "Scripts de contrôle des transactions bancaires"],
+  ["CV-9602", "Java, Linux"],
+  ["CV-9603", "Analysis of banking indicators for two retail clients"],
+  ["CV-9604", "Data analyst, Sample Savings Bank"],
+  ["CV-9605", "Janvier 2021 - présent : ingénieur données, Banque Exemple"],
+  ["CV-9605", "Automatisation en Python du rapprochement des opérations bancaires"],
+  ["CV-9605", "Application de suivi des camions en Java"],
+  ["CV-9606", "Teller, Sample Bank, 2019 - 2023"],
+  ["CV-9610", "Player accounts service in Java"],
+  ["CV-9613", "- Détection de fraude bancaire par apprentissage automatique en Python"],
+]
+
+[[case]]
+id = "excel-fraud-separate-fr"
+type = "separate projects"
+language = "fr"
+question = "Excel utilisé dans un projet sur la fraude"
+supports = []
+relevant = [
+  ["CV-9601", "Cleaned questionnaire data in Excel"],
+  ["CV-9601", "SQL, Excel, Power BI"],
+  ["CV-9607", "Excel, Sage"],
+  ["CV-9608", "Excel, Sage"],
+  ["CV-9611", "Suivi budgétaire des services de santé sous Excel"],
+  ["CV-9613", "- Détection de fraude bancaire par apprentissage automatique en Python"],
+  ["CV-9613", "- Prévision des ventes d'une librairie avec Excel"],
+  ["CV-9614", "Reduced late shipments with an Excel planning sheet"],
+]
+
+[[case]]
+id = "kafka-games-separate-en"
+type = "separate projects"
+language = "en"
+question = "Was Kafka used on the games project?"
+supports = []
+relevant = [
+  ["CV-9610", "Kafka pipelines for laboratory results"],
+  ["CV-9610", "Backend developer, Pretend Games, 2016 - 2019"],
+]
+
+[[case]]
+id = "python-training-en"
+type = "training only"
+language = "en"
+question = "Who followed a Python course?"
+supports = ["CV-9606"]
+relevant = [["CV-9606", "Python for beginners, online course, 2022"]]
+
+[[case]]
+id = "power-bi-certification-fr"
+type = "training only"
+language = "fr"
+question = "Qui a une certification Power BI ?"
+supports = ["CV-9611"]
+relevant = [["CV-9611", "Certification Power BI, 2022"]]
+
+[[case]]
+id = "power-bi-at-work-en"
+type = "training only"
+language = "en"
+question = "Who used Power BI at work, not only in training?"
+supports = ["CV-9601", "CV-9604"]
+relevant = [
+  ["CV-9601", "Built Power BI dashboards on network quality for regional managers"],
+  ["CV-9604", "- Power BI reports on loan arrears for the credit committee"],
+]
+
+[[case]]
+id = "python-at-work-fr"
+type = "training only"
+language = "fr"
+question = "Expérience professionnelle avec Python"
+supports = ["CV-9605", "CV-9612"]
+relevant = [
+  ["CV-9605", "Automatisation en Python du rapprochement des opérations bancaires"],
+  ["CV-9612", "Python scripts that sort claims by urgency"],
+]
+
+[[case]]
+id = "kubernetes-en"
+type = "no evidence"
+language = "en"
+question = "Which candidates know Kubernetes?"
+supports = []
+relevant = []
+
+[[case]]
+id = "comptabilite-fr"
+type = "no evidence"
+language = "fr"
+question = "Quels candidats ont travaillé en comptabilité ?"
+supports = []
+relevant = []
+
+[[case]]
+id = "nursing-en"
+type = "no evidence"
+language = "en"
+question = "Who is a qualified nurse?"
+supports = []
+relevant = []
+
+[[case]]
+id = "sap-fr"
+type = "no evidence"
+language = "fr"
+question = "Quels CV mentionnent SAP ?"
+supports = []
+relevant = []
+
+[[case]]
+id = "tableau-en"
+type = "one topic"
+language = "en"
+question = "Which CVs mention Tableau?"
+supports = ["CV-9603", "CV-9612"]
+relevant = [
+  ["CV-9603", "Power BI, SQL, Tableau"],
+  ["CV-9612", "Tableau charts for the claims director"],
+]
+
+[[case]]
+id = "spark-en"
+type = "one topic"
+language = "en"
+question = "Who has worked with Spark?"
+supports = ["CV-9610"]
+relevant = [["CV-9610", "Spark jobs that prepare health statistics"]]
+
+[[case]]
+id = "salesforce-fr"
+type = "one topic"
+language = "fr"
+question = "Qui connaît Salesforce ?"
+supports = ["CV-9609"]
+relevant = [["CV-9609", "Traitement des réclamations dans Salesforce"]]
+
+[[case]]
+id = "health-cross-en"
+type = "other language"
+language = "en"
+question = "Who has worked in health?"
+supports = ["CV-9610", "CV-9611"]
+relevant = [
+  ["CV-9610", "Data engineer, Example Hospital Group, 2019 - 2024"],
+  ["CV-9610", "Spark jobs that prepare health statistics"],
+  ["CV-9611", "Contrôleur de gestion, Clinique Inventée, 2017 - 2023"],
+  ["CV-9611", "Suivi budgétaire des services de santé sous Excel"],
+]
+
+[[case]]
+id = "machine-learning-cross-en"
+type = "other language"
+language = "en"
+question = "Which CVs mention machine learning?"
+supports = ["CV-9613"]
+relevant = [["CV-9613", "- Détection de fraude bancaire par apprentissage automatique en Python"]]
+
+[[case]]
+id = "payroll-cross-en"
+type = "other language"
+language = "en"
+question = "Who has prepared payroll?"
+supports = ["CV-9607", "CV-9608"]
+relevant = [
+  ["CV-9607", "Gestionnaire de paie, Cabinet Fictif"],
+  ["CV-9607", "- Préparation de la paie de 300 salariés"],
+  ["CV-9608", "Payroll officer, Example Foods, 2015 - 2021"],
+  ["CV-9608", "Processed payroll for 450 employees every month"],
+]
+
+[[case]]
+id = "customer-service-cross-fr"
+type = "other language"
+language = "fr"
+question = "Qui a travaillé au service client ?"
+supports = ["CV-9606", "CV-9608", "CV-9609"]
+relevant = [
+  ["CV-9606", "Customer service at the counter"],
+  ["CV-9608", "Customer service adviser, Sample Mobile, 2012 - 2015"],
+  ["CV-9609", "Conseiller service client, Centre d'appels Fictif, 2018 - 2023"],
+]
+
+[[case]]
+id = "recruitment-cross-en"
+type = "other language"
+language = "en"
+question = "Who has recruitment experience?"
+supports = ["CV-9607"]
+relevant = [["CV-9607", "- Organisation des entretiens de recrutement"]]
+
+[[case]]
+id = "transport-cross-fr"
+type = "other language"
+language = "fr"
+question = "Qui a planifié des livraisons ?"
+supports = ["CV-9614"]
+relevant = [["CV-9614", "Planned deliveries for twelve lorries a day"]]

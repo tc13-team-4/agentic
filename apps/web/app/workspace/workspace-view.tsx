@@ -8,7 +8,7 @@ import InboxList from "./inbox/list";
 import { useInbox } from "./inbox/use-inbox";
 import { Wordmark, EmptyState } from "@doxa/ui";
 import type { components } from "@doxa/api-client";
-import { roles } from "../roles";
+import { roles, type Role } from "../roles";
 import { ThemeToggle } from "../theme-toggle";
 import Sidebar from "./sidebar";
 import Requests from "./staffing/requests";
@@ -21,6 +21,14 @@ import CommandPalette from "./commands/command-palette";
 import type { Loaded } from "./commands/load";
 import { AssistantButton, AssistantPanel } from "./assistant/panel";
 import { useRequestView } from "./use-request-view";
+
+const hints: Partial<Record<Role, string>> = {
+  manager:
+    "Describe a new hiring need, ask where a request stands, or change one of your drafts. You review everything before it is saved.",
+  hr: "Ask where a submitted request stands. Decisions stay in the workspace.",
+  coordinator:
+    "Ask to plan a campaign’s interviews, with the length and the dates. You review the plan before anything is booked.",
+};
 
 export default function WorkspaceView({
   user,
@@ -175,14 +183,7 @@ export default function WorkspaceView({
         )}
       </main>
       {assistant && (
-        <AssistantPanel
-          owner={assistant}
-          hint={
-            user.role === "manager"
-              ? "Describe a new hiring need, ask where a request stands, or change one of your drafts. You review everything before it is saved."
-              : "Ask where a submitted request stands. Decisions stay in the workspace."
-          }
-        />
+        <AssistantPanel owner={assistant} hint={hints[user.role] ?? ""} />
       )}
     </div>
   );

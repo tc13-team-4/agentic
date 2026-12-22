@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useDecision } from "../screening";
 
 /** Where each review key leads. A key without a target does nothing. */
@@ -35,7 +35,8 @@ export function ReviewKeys(targets: KeyTargets) {
   const decide = useDecision();
   const latest = useRef({ ...targets, decide });
   const moved = useRef(false);
-  useEffect(() => {
+  // Before the new place is painted, so a quick key never uses the old one.
+  useLayoutEffect(() => {
     latest.current = { ...targets, decide };
   });
 

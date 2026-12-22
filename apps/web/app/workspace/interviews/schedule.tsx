@@ -11,7 +11,19 @@ import {
   discardInterview,
   proposeInterviews,
 } from "./actions";
-import { date, formats, shift, slotLabel, weekdays } from "./format";
+import { FormatField, LocationField, PreparationField } from "./fields";
+import {
+  applicant,
+  date,
+  formats,
+  fromAlgiers,
+  hoursLabel,
+  shift,
+} from "./format";
+import { OfferButton, TimeRequests } from "./offer";
+import PlanForm from "./plan-form";
+import { SlotFields } from "./slot-fields";
+import { Times } from "./times";
 
 type Schedule = components["schemas"]["Schedule"];
 type Unscheduled = components["schemas"]["Unscheduled"];
@@ -21,18 +33,6 @@ type Format = components["schemas"]["InterviewFormat"];
 
 const unavailable = "Doxa is unavailable. Try again shortly.";
 const rowKey = (u: Unscheduled) => u.application.id + "/" + u.skill_key;
-const applicant = (a: {
-  source_id?: string | null;
-  candidate?: string | null;
-}) => [a.source_id ?? "Application", a.candidate].filter(Boolean).join(" · ");
-
-export function hoursLabel(hours: Assessor["availability"]) {
-  return hours.length
-    ? hours
-        .map((h) => `${weekdays[h.weekday - 1]} ${h.starts}–${h.ends}`)
-        .join(", ")
-    : "No hours declared";
-}
 
 /** The coordinator's week: what to plan, confirm, and follow up. */
 export default function WeeklySchedule({
@@ -46,6 +46,7 @@ export default function WeeklySchedule({
   const tiles: [string, number][] = [
     ["Unscheduled", counts.unscheduled],
     ["Pending confirmation", counts.pending],
+    ["Time requests", counts.requests],
     ["Confirmed this week", counts.confirmed],
     ["Outstanding evaluations", counts.outstanding],
   ];
@@ -78,45 +79,33 @@ export default function WeeklySchedule({
           </div>
         ))}
       </dl>
+      <PlanForm items={schedule.unscheduled} />
       <UnscheduledList
         items={schedule.unscheduled}
         assessors={schedule.assessors}
       />
       <PendingList items={schedule.pending} />
+      <TimeRequests items={schedule.requests} assessors={schedule.assessors} />
       <section aria-labelledby="confirmed-title">
         <h2 id="confirmed-title">Confirmed this week</h2>
         <InterviewTable
           items={schedule.confirmed}
-          empty="No confirmed interview has a slot this week."
+          empty="No confirmed interview this week."
         />
       </section>
       <section aria-labelledby="outstanding-title">
         <h2 id="outstanding-title">Outstanding evaluations</h2>
         <p className="campaign-meta">
-          Confirmed interviews whose last offered slot has passed, with no
-          evaluation yet.
+          Confirmed interviews whose time has passed, with no evaluation yet. If
+          no time was chosen, offer new ones.
         </p>
         <InterviewTable
           items={schedule.outstanding}
           empty="Nothing outstanding."
+          assessors={schedule.assessors}
         />
       </section>
     </div>
-  );
-}
-
-function Slots({ interview }: { interview: Interview }) {
-  return (
-    <ul className="interview-slots">
-      {interview.slots.map((slot) => (
-        <li key={slot.starts_at}>
-          {slotLabel(slot)}
-          {!slot.within_availability && (
-            <span className="campaign-flag">Outside availability</span>
-          )}
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -124,9 +113,12 @@ function InterviewTable({
   items,
   empty,
   select,
+  assessors,
 }: {
   items: Interview[];
   empty: string;
+  /** Lets the coordinator offer times where the candidate has none. */
+  assessors?: Assessor[];
   select?: {
     selected: string[];
     toggle: (id: string) => void;
@@ -149,7 +141,7 @@ function InterviewTable({
             <th scope="col">Skill</th>
             <th scope="col">Assessor</th>
             <th scope="col">Details</th>
-            <th scope="col">Offered slots</th>
+            <th scope="col">Time</th>
             {select && (
               <th scope="col">
                 <span className="sr-only">Actions</span>
@@ -191,7 +183,10 @@ function InterviewTable({
                   )}
                 </td>
                 <td>
-                  <Slots interview={i} />
+                  <Times interview={i} />
+                  {assessors && !i.appointment && (
+                    <OfferButton interview={i} assessors={assessors} />
+                  )}
                 </td>
                 {select && (
                   <td>
@@ -294,7 +289,7 @@ function PendingList({ items }: { items: Interview[] }) {
         </h2>
         <p className="my-3 text-sm text-(--muted)">
           Each is confirmed once. Its assessor can open that applicant’s
-          documents until three days after the last offered slot.
+          documents until three days after the interview.
         </p>
         <ul className="my-2 space-y-1 text-sm">
           {chosen.map((i) => (
@@ -448,9 +443,6 @@ function UnscheduledList({
   );
 }
 
-/** "2026-12-28T10:00" in Algiers, which keeps UTC+1 all year. */
-const algiers = (local: string) => new Date(local + ":00+01:00").toISOString();
-
 function InviteDialog({
   items,
   assessors,
@@ -492,7 +484,7 @@ function InviteDialog({
       format,
       location: location.trim(),
       preparation: preparation.trim() || null,
-      slots: slots.map(algiers),
+      slots: slots.map(fromAlgiers),
     }).catch(() => ({ data: undefined, error: unavailable }));
     setBusy(false);
     if (!result.data) return setError(result.error ?? unavailable);
@@ -560,79 +552,15 @@ function InviteDialog({
               required
             />
           </label>
-          <fieldset>
-            <legend>Format</legend>
-            {(Object.keys(formats) as Format[]).map((f) => (
-              <label key={f} className="inline-flex items-center gap-2 mr-4">
-                <input
-                  type="radio"
-                  name="format"
-                  className="size-4 accent-(--accent)"
-                  checked={format === f}
-                  onChange={() => setFormat(f)}
-                />
-                {formats[f]}
-              </label>
-            ))}
-          </fieldset>
-          <label>
-            {format === "video" ? "Meeting link" : "Address"}
-            <input
-              type={format === "video" ? "url" : "text"}
-              placeholder={format === "video" ? "https://" : undefined}
-              maxLength={500}
-              value={location}
-              onChange={(e) => setLocation(e.target.value)}
-              required
-            />
-          </label>
-          <label>
-            Preparation details (optional)
-            <textarea
-              className="review-note"
-              rows={3}
-              maxLength={2000}
-              value={preparation}
-              onChange={(e) => setPreparation(e.target.value)}
-            />
-          </label>
-          <fieldset>
-            <legend>Offered slots, Algiers time</legend>
-            {slots.map((slot, n) => (
-              <div key={n} className="interview-slot">
-                <input
-                  type="datetime-local"
-                  aria-label={`Slot ${n + 1}`}
-                  value={slot}
-                  onChange={(e) =>
-                    setSlots(
-                      slots.map((s, i) => (i === n ? e.target.value : s)),
-                    )
-                  }
-                  required
-                />
-                {slots.length > 1 && (
-                  <button
-                    type="button"
-                    className="secondary"
-                    aria-label={`Remove slot ${n + 1}`}
-                    onClick={() => setSlots(slots.filter((_, i) => i !== n))}
-                  >
-                    Remove
-                  </button>
-                )}
-              </div>
-            ))}
-            {slots.length < 10 && (
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => setSlots([...slots, ""])}
-              >
-                Add a slot
-              </button>
-            )}
-          </fieldset>
+          <FormatField value={format} change={setFormat} />
+          <LocationField
+            label={format === "video" ? "Meeting link" : "Address"}
+            format={format}
+            value={location}
+            change={setLocation}
+          />
+          <PreparationField value={preparation} change={setPreparation} />
+          <SlotFields slots={slots} onChange={setSlots} />
         </fieldset>
         {error && (
           <p role="alert" className="mt-3">

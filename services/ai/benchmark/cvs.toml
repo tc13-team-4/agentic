@@ -1,0 +1,192 @@
+# Synthetic CVs. Every person, employer and fact is invented.
+# "# " is the name, "## " a section heading, "** " a bold line, the rest plain.
+# Each string in `pages` is one page.
+
+[CV-9601]
+pages = ["""
+# Avery Synthname
+## Work Experience
+Reporting analyst, Fictive Telecom, 2019 - 2022
+Built Power BI dashboards on network quality for regional managers
+Prepared weekly SQL extracts for the operations team
+Junior analyst, Sample Survey Office, 2017 - 2019
+Cleaned questionnaire data in Excel
+## Projects
+E-banking adoption survey during a student hackathon, 2018
+## Education
+Master in statistics, 2015 - 2017
+## Skills
+SQL, Excel, Power BI
+"""]
+
+[CV-9602]
+pages = ["""
+# Camille Fauxnom
+## Expérience professionnelle
+Analyste d'exploitation, Banque Inventée, 2018 - 2022
+Scripts de contrôle des transactions bancaires
+Suivi des anomalies avec les agences
+## Formation
+Licence en informatique, 2015 - 2018
+""", """
+## Projets
+Analyse de l'attrition des employés avec Power BI, 2021
+## Compétences
+Java, Linux
+"""]
+
+[CV-9603]
+pages = ["""
+# Jordan Notreal
+## Skills
+Power BI, SQL, Tableau
+## Education
+Bachelor in economics, 2014 - 2017
+""", """
+## Work Experience
+Business analyst, Imaginary Consulting, 2018 - 2023
+Analysis of banking indicators for two retail clients
+Workshops with branch managers
+"""]
+
+[CV-9604]
+pages = ["""
+# Robin Madeup
+## Work Experience
+** Data analyst, Sample Savings Bank
+March 2020 - present
+- Power BI reports on loan arrears for the credit committee
+- Monthly reconciliation of customer accounts in SQL
+** Sales assistant, Pretend Books
+2018 - 2020
+- Stock counts and customer advice
+## Education
+Bachelor in mathematics, 2015 - 2018
+"""]
+
+[CV-9605]
+pages = ["""
+# Lou Imaginaire
+## Expérience professionnelle
+Janvier 2021 - présent : ingénieur données, Banque Exemple
+Automatisation en Python du rapprochement des opérations bancaires
+Encadrement d'un stagiaire
+2018 - 2020 : développeur, Transport Fictif
+Application de suivi des camions en Java
+## Formation
+Diplôme d'ingénieur, 2013 - 2018
+"""]
+
+[CV-9606]
+pages = ["""
+# Morgan Placeholder
+## Work Experience
+Teller, Sample Bank, 2019 - 2023
+Customer service at the counter
+Daily cash balance
+## Training
+Python for beginners, online course, 2022
+## Projects
+Chess game written in Python, 2023
+"""]
+
+[CV-9607]
+pages = ["""
+# Sacha Modèle
+## Expérience professionnelle
+** Gestionnaire de paie, Cabinet Fictif
+2016 - 2022
+- Préparation de la paie de 300 salariés
+- Déclarations sociales mensuelles
+** Assistant ressources humaines, Usine Exemple
+2014 - 2016
+- Organisation des entretiens de recrutement
+## Compétences
+Excel, Sage
+"""]
+
+[CV-9608]
+pages = ["""
+# Casey Invented
+## Work Experience
+Payroll officer, Example Foods, 2015 - 2021
+Processed payroll for 450 employees every month
+Answered staff questions about payslips
+Customer service adviser, Sample Mobile, 2012 - 2015
+Handled refund requests by phone
+## Skills
+Excel, Sage
+"""]
+
+[CV-9609]
+pages = ["""
+# Charlie Prétendu
+## Expérience professionnelle
+Conseiller service client, Centre d'appels Fictif, 2018 - 2023
+Traitement des réclamations dans Salesforce
+Formation des nouveaux conseillers
+## Langues
+Français, anglais
+"""]
+
+[CV-9610]
+pages = ["""
+# Taylor Fakename
+## Work Experience
+Data engineer, Example Hospital Group, 2019 - 2024
+Kafka pipelines for laboratory results
+Spark jobs that prepare health statistics
+Backend developer, Pretend Games, 2016 - 2019
+Player accounts service in Java
+## Education
+Master in computer science, 2014 - 2016
+"""]
+
+[CV-9611]
+pages = ["""
+# Dominique Spécimen
+## Expérience professionnelle
+Contrôleur de gestion, Clinique Inventée, 2017 - 2023
+Suivi budgétaire des services de santé sous Excel
+Requêtes SQL sur les séjours des patients
+## Certifications
+Certification Power BI, 2022
+## Centres d'intérêt
+Randonnée, photographie
+"""]
+
+# An undated history in plain type, which gives the indexer nothing to separate
+# the two jobs with.
+[CV-9612]
+pages = ["""
+# Alex Mockup
+## Work Experience
+Claims analyst at Invented Insurance
+Python scripts that sort claims by urgency
+Tableau charts for the claims director
+Trainer at Pretend Language School
+Evening classes for adults
+"""]
+
+[CV-9613]
+pages = ["""
+# Noa Fictif
+## Formation
+Master en science des données, 2021 - 2023
+## Projets académiques
+- Détection de fraude bancaire par apprentissage automatique en Python
+- Prévision des ventes d'une librairie avec Excel
+## Compétences
+Python, SQL, Power BI
+"""]
+
+[CV-9614]
+pages = ["""
+# Jamie Testcase
+## Work Experience
+Warehouse planner, Sample Freight, 2018 - 2024
+Planned deliveries for twelve lorries a day
+Reduced late shipments with an Excel planning sheet
+## Volunteering
+Treasurer of a sports club
+"""]

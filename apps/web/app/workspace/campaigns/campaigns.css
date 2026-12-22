@@ -24,7 +24,9 @@
 .campaign-meta {
   margin: 4px 0 24px;
 }
+/* Positioned, so hidden column labels scroll with it and never widen the page. */
 .campaign-table {
+  position: relative;
   overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: 8px;

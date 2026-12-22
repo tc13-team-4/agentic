@@ -3,7 +3,8 @@ import "./interviews.css";
 import type { components } from "@doxa/api-client";
 import { EmptyState } from "@doxa/ui";
 import Link from "next/link";
-import { date, formats, slotLabel } from "./format";
+import { date, formats } from "./format";
+import { Times } from "./times";
 
 type Assignment = components["schemas"]["Assignment"];
 
@@ -23,6 +24,10 @@ function Card({ assignment }: { assignment: Assignment }) {
           " · " + interview.application.candidate}
       </p>
       <dl>
+        <dt>Time</dt>
+        <dd>
+          <Times interview={interview} />
+        </dd>
         <dt>Format</dt>
         <dd>
           {formats[interview.format]} · {interview.duration_minutes} minutes
@@ -35,14 +40,6 @@ function Card({ assignment }: { assignment: Assignment }) {
             <dd>{interview.preparation}</dd>
           </>
         )}
-        <dt>Offered slots</dt>
-        <dd>
-          <ul className="interview-slots">
-            {interview.slots.map((slot) => (
-              <li key={slot.starts_at}>{slotLabel(slot)}</li>
-            ))}
-          </ul>
-        </dd>
       </dl>
       {!!criteria.length && (
         <section aria-label="Rubric">

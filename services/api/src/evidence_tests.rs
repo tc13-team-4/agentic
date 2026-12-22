@@ -17,6 +17,9 @@ use std::path::PathBuf;
 use tower::ServiceExt;
 use uuid::Uuid;
 
+#[path = "benchmark_tests.rs"]
+mod benchmark;
+
 async fn post(api: &super::Api, user: Uuid, path: &str, body: Value) -> (u16, Value) {
     let request = Request::post(path)
         .header(AUTHORIZATION, format!("Bearer {user}"))
@@ -52,9 +55,10 @@ async fn put(db: &PgPool, document: Uuid, passages: &[(i32, &str, &str, usize)])
     .unwrap();
     for (ordinal, (page, section, text, n)) in passages.iter().enumerate() {
         sqlx::query(
-            "insert into doxa.evidence_passages(document_id, ordinal, page, section, content,
+            "insert into doxa.evidence_passages(document_id, ordinal, page, section, entry, content,
               search_text, boxes, page_width, page_height, embedder, embedding)
-            values ($1, $2, $3, $4, $5, $6, '[[60, 100, 300, 112]]', 595, 842, 'hash-1', $7)",
+            values ($1, $2, $3, $4, case when $4 in ('experience', 'training', 'projects') then $2 end,
+              $5, $6, '[[60, 100, 300, 112]]', 595, 842, 'hash-1', $7)",
         )
         .bind(document)
         .bind(ordinal as i32)
@@ -203,7 +207,10 @@ async fn search_is_limited_to_readers_counts_exactly_and_qualifies_each_claim() 
     );
     assert_eq!(
         results["counts"],
-        json!([{"keyword":"power bi","documents":4},{"keyword":"banking","documents":3}])
+        json!([
+            {"keyword": "power bi", "also": [], "documents": 4},
+            {"keyword": "banking", "also": ["bank", "banque", "bancaire"], "documents": 3}
+        ])
     );
     assert_eq!(results["all_keywords"], 3);
     assert!(!sources(&results).contains(&"CV-0499"));
@@ -350,6 +357,229 @@ async fn search_is_limited_to_readers_counts_exactly_and_qualifies_each_claim() 
     assert_eq!(post(api, assessor, &path, question).await.0, 404);
 }
 
+/// What a search must leave untouched.
+async fn decisions(db: &PgPool, campaign: Uuid) -> (Vec<(Uuid, String, i32)>, i64) {
+    let applications = sqlx::query_as(
+        "select id, status, screening_version from doxa.applications
+        where campaign_id = $1 order by id",
+    )
+    .bind(campaign)
+    .fetch_all(db)
+    .await
+    .unwrap();
+    let events = sqlx::query_scalar("select count(*) from doxa.audit_events")
+        .fetch_one(db)
+        .await
+        .unwrap();
+    (applications, events)
+}
+
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL with the migrations applied"]
+async fn filters_tell_banking_work_from_training_and_projects_and_decide_nothing() {
+    let a = Active::start().await;
+    let api = a.api();
+    let db = &api.0.db;
+    let mut f = Fixture::new(false);
+    for id in ["CV-0411", "CV-0412", "CV-0413", "CV-0414"] {
+        let bytes = pdf(id, "filters");
+        f.source(id, Some(&bytes), Some(&digest(&bytes)), "readable");
+        f.map(&format!("{id},alpha,1"));
+    }
+    run(
+        db,
+        &f.options(a.launch.hr, &[("alpha", a.reference.as_str())]),
+    )
+    .await
+    .unwrap();
+    let mut ids = Vec::new();
+    for id in ["CV-0411", "CV-0412", "CV-0413", "CV-0414"] {
+        ids.push(cv(db, a.campaign, id).await);
+    }
+    // Python in the banking job.
+    put(
+        db,
+        ids[0].1,
+        &[
+            (1, "experience", "Data engineer, Synthetic Bank", 1),
+            (2, "experience", "Payment checks in Python", 2),
+        ],
+    )
+    .await;
+    // One job across two pages.
+    sqlx::query("update doxa.evidence_passages set entry = 0 where document_id = $1")
+        .bind(ids[0].1)
+        .execute(db)
+        .await
+        .unwrap();
+    // A bank teller who took a Python course and lists the skill.
+    put(
+        db,
+        ids[1].1,
+        &[
+            (1, "experience", "Teller, Synthetic Bank", 3),
+            (1, "training", "Python course", 4),
+            (1, "skills", "Python, banking", 5),
+        ],
+    )
+    .await;
+    // Python at work, banking in an unrelated project.
+    put(
+        db,
+        ids[2].1,
+        &[
+            (1, "experience", "Python developer, telecom operator", 6),
+            (1, "projects", "Survey of banking habits", 7),
+        ],
+    )
+    .await;
+    // The same job in French.
+    put(
+        db,
+        ids[3].1,
+        &[(
+            1,
+            "experience",
+            "Scripts Python pour les op\u{e9}rations bancaires",
+            8,
+        )],
+    )
+    .await;
+    let before = decisions(db, a.campaign).await;
+    let path = format!("/v1/campaigns/{}/evidence", a.campaign);
+    let recruiter = a.launch.recruiter;
+    let found = |results: &Value| -> Vec<(String, String, bool)> {
+        let mut list: Vec<_> = results["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| {
+                (
+                    f["source_id"].as_str().unwrap().to_string(),
+                    f["assessment"].as_str().unwrap().to_string(),
+                    f["matches"].as_bool().unwrap(),
+                )
+            })
+            .collect();
+        list.sort();
+        list
+    };
+    let row = |id: &str, assessment: &str, matches| (id.into(), assessment.into(), matches);
+
+    for (question, bank) in [
+        ("Who has professional Python work in banking?", "banking"),
+        (
+            "Exp\u{e9}rience professionnelle Python en banque, hors formation",
+            "banque",
+        ),
+    ] {
+        let (status, mut query) = post(
+            api,
+            recruiter,
+            &format!("{path}/filters"),
+            json!({"question": question}),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            query,
+            json!({"keywords": ["Python", bank], "kinds": ["experience"], "together": true,
+                "status": null, "version": null})
+        );
+        query["question"] = json!(question);
+        let (status, results) = post(api, recruiter, &path, query).await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            found(&results),
+            [
+                row("CV-0411", "together", true),
+                row("CV-0412", "partial", false),
+                row("CV-0413", "partial", false),
+                row("CV-0414", "together", true),
+            ]
+        );
+        assert_eq!(
+            (&results["all_keywords"], &results["combined"]),
+            (&json!(2), &json!(2))
+        );
+        let citations = results["citations"].as_array().unwrap();
+        assert!(citations.iter().all(|c| c["section"] == "experience"));
+        // Both passages of the job are shown, though neither holds both terms.
+        let job = citations
+            .iter()
+            .filter(|c| c["source_id"] == "CV-0411" && c["combined"] == true);
+        assert_eq!(job.count(), 2);
+        // Where the other evidence is stays visible.
+        let teller = finding(&results, "CV-0412");
+        assert_eq!(
+            teller["found"][0]["sections"],
+            json!(["skills", "training"])
+        );
+    }
+
+    // Without the filters, every CV holds both words somewhere: only some together.
+    let both = json!({"question": "x", "keywords": ["python", "banking"]});
+    let (_, open) = post(api, recruiter, &path, both.clone()).await;
+    assert_eq!(
+        (&open["all_keywords"], &open["combined"]),
+        (&json!(4), &json!(2))
+    );
+    assert_eq!(finding(&open, "CV-0412")["assessment"], "separate");
+    assert_eq!(finding(&open, "CV-0412")["matches"], true);
+    let mut strict = both.clone();
+    strict["together"] = json!(true);
+    let (_, strict) = post(api, recruiter, &path, strict).await;
+    assert_eq!(finding(&strict, "CV-0412")["matches"], false);
+    assert_eq!(
+        open["counts"][1]["also"],
+        json!(["bank", "banque", "bancaire"])
+    );
+    // Cleared keywords stay cleared.
+    let cleared = json!({"question": "Python", "keywords": []});
+    let (_, cleared) = post(api, recruiter, &path, cleared).await;
+    assert_eq!(
+        (&cleared["keywords"], &cleared["citations"]),
+        (&json!([]), &json!([]))
+    );
+
+    // Stage and version narrow the campaign's CVs before anything is counted.
+    for (key, value, documents) in [
+        ("status", json!("received"), 4),
+        ("status", json!("rejected"), 0),
+        ("version", json!(1), 4),
+        ("version", json!(2), 0),
+    ] {
+        let mut query = both.clone();
+        query[key] = value;
+        let (status, narrowed) = post(api, recruiter, &path, query).await;
+        assert_eq!(
+            (status, &narrowed["scope"]["documents"]),
+            (200, &json!(documents))
+        );
+        assert_eq!(narrowed["findings"].as_array().unwrap().len(), documents);
+    }
+    assert_eq!(decisions(db, a.campaign).await, before);
+
+    // Reading a question follows the same access rules as the search.
+    let filters = format!("{path}/filters");
+    let question = json!({"question": "Python"});
+    let manager = api.account("manager").await;
+    assert_eq!(post(api, manager, &filters, question.clone()).await.0, 403);
+    let other = Active::start().await;
+    assert_eq!(
+        post(api, other.launch.recruiter, &filters, question)
+            .await
+            .0,
+        404
+    );
+    assert_eq!(
+        post(api, recruiter, &filters, json!({"question": " "}))
+            .await
+            .0,
+        400
+    );
+}
+
 #[tokio::test]
 #[ignore = "requires TEST_DATABASE_URL with the migrations applied"]
 async fn pgvector_keeps_a_vector_copy_where_the_extension_exists() {
@@ -474,8 +704,13 @@ async fn indexing_redacts_keeps_locations_and_rebuilds_only_what_changed() {
         ai_dir: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../ai"),
         embedder: "hash-1".into(),
     };
-    let first = index::run(db, &options).await.unwrap();
-    assert_eq!(first.pipeline, "x1.r1/hash-1");
+    // Two runs at once: one indexes the CVs, the other finds them unchanged.
+    let (first, again) = tokio::join!(index::run(db, &options), index::run(db, &options));
+    let (first, again) = (first.unwrap(), again.unwrap());
+    let ours = |r: &index::Report| r.indexed.iter().any(|s| s == "CV-0451");
+    assert!(ours(&first) != ours(&again) && again.failed == first.failed);
+    let first = if ours(&first) { first } else { again };
+    assert_eq!(first.pipeline, "x2.r1/hash-1");
     assert!(first.indexed.contains(&"CV-0451".to_string()));
     assert!(first.indexed.contains(&"CV-0452".to_string()));
 

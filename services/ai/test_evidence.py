@@ -107,7 +107,7 @@ def indexed(data: bytes) -> tuple[list[dict[str, object]], list[str]]:
     sink = io.BytesIO()
     worker.serve(source, sink, embedder)
     first, reply = sink.getvalue().decode().splitlines()
-    assert json.loads(first) == {"pipeline": "x1.r1/hash-1"}
+    assert json.loads(first) == {"pipeline": "x2.r1/hash-1"}
     body = json.loads(reply)
     assert body["status"] == "indexed"
     return body["passages"], embedder.inputs
@@ -184,3 +184,127 @@ def test_hash_embedder_is_deterministic_unit_length() -> None:
     a, b = embedder.embed(["Power BI banking", "Power BI banking"])
     assert a == b and abs(sum(v * v for v in a) - 1) < 1e-9
     assert load("off") is None
+
+
+def entries(lines: list[tuple[str, float]]) -> list[tuple[str, int | None, str]]:
+    result = extract(cv([[("Avery Synthname", 22), *lines]]))
+    return [(p.section, p.entry, p.search_text) for p in result.passages]
+
+
+def together(found: list[tuple[str, int | None, str]], *terms: str) -> set[str]:
+    """Sections with one entry that contains every term."""
+    texts: dict[tuple[str, int], str] = {}
+    for section, entry, text in found:
+        if entry is not None:
+            texts[section, entry] = texts.get((section, entry), "") + " " + text
+    return {s for (s, _), text in texts.items() if all(t in text for t in terms)}
+
+
+def test_only_the_banking_job_joins_python_and_banking() -> None:
+    english = entries(
+        [
+            ("Work Experience", 14),
+            ("Data engineer, Synthetic Bank", 10),
+            ("2020 - 2022", 10),
+            ("- Python scripts for payment checks", 10),
+            ("Reporting analyst, telecom operator", 10),
+            ("2018 - 2020", 10),
+            ("- Network dashboards", 10),
+            ("Education", 14),
+            ("Python course, 2017", 10),
+            ("Projects", 14),
+            ("- Python chess game", 10),
+            ("- Survey about banking habits", 10),
+            ("Skills", 14),
+            ("Python, banking", 10),
+        ]
+    )
+    assert together(english, "python", "bank") == {"experience"}
+    assert not together(english, "python", "telecom")
+    assert [entry for section, entry, _ in english if section == "skills"] == [None]
+    # The title above its dates belongs to that job, not to the one before.
+    assert together(english, "telecom", "dashboards") == {"experience"}
+
+    french = entries(
+        [
+            ("Expérience professionnelle", 14),
+            ("Janvier 2021 - présent : ingénieur données, Banque Fictive", 10),
+            ("Contrôles des virements en Python", 10),
+            ("Depuis 2019 : analyste, opérateur télécom", 10),
+            ("Tableaux de bord", 10),
+            ("Formation", 14),
+            ("Cours de Python, 2018", 10),
+        ]
+    )
+    assert together(french, "python", "banque") == {"experience"}
+    assert not together(french, "python", "telecom")
+
+
+def test_a_training_or_a_separate_project_never_joins_the_job() -> None:
+    found = entries(
+        [
+            ("Work Experience", 14),
+            ("Teller, Synthetic Bank, 2019 - 2021", 10),
+            ("Customer service at the counter", 10),
+            ("Training", 14),
+            ("Python certification, 2022", 10),
+            ("Projects", 14),
+            ("Python chess game", 10),
+        ]
+    )
+    assert not together(found, "python", "bank")
+
+
+def test_unclear_layouts_split_rather_than_merge() -> None:
+    found = entries(
+        [
+            ("Projects", 14),
+            ("During my studies I built", 10),
+            ("Fraud detection for a bank", 10),
+            ("Python chess game", 10),
+        ]
+    )
+    assert len({entry for _, entry, _ in found}) == 3
+
+
+def test_an_undated_project_is_not_joined_to_the_dated_one_above() -> None:
+    found = entries(
+        [
+            ("Projects", 14),
+            ("Fraud detection for a bank, 2021", 10),
+            ("- Rules written in SQL", 10),
+            ("Python chess game", 10),
+        ]
+    )
+    assert together(found, "sql", "bank") == {"projects"}
+    assert not together(found, "python", "bank")
+
+
+def test_larger_titles_open_jobs_without_dates() -> None:
+    found = entries(
+        [
+            ("Work Experience", 14),
+            ("Synthetic Bank", 12),
+            ("Payment checks in Python for every branch", 10),
+            ("Synthetic Telecom", 12),
+            ("Network dashboards in Power BI for operations", 10),
+        ]
+    )
+    assert together(found, "python", "bank") == {"experience"}
+    assert not together(found, "power bi", "bank")
+
+
+def test_an_entry_continues_on_the_next_page() -> None:
+    result = extract(
+        cv(
+            [
+                [
+                    ("Avery Synthname", 22),
+                    ("Work Experience", 14),
+                    ("Analyst, Synthetic Bank, 2020 - 2022", 10),
+                ],
+                [("Payment checks in Python", 10)],
+            ]
+        )
+    )
+    assert [(p.page, p.entry) for p in result.passages] == [(1, 0), (2, 0)]
