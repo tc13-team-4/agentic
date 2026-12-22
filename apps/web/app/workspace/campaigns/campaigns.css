@@ -78,7 +78,8 @@
 .campaign-document .campaign-flag {
   margin-left: 0;
 }
-.work:has(.campaign-review.is-open) {
+.work:has(.campaign-review.is-open),
+.work:has(.campaign-board) {
   max-width: 1680px;
 }
 .campaign-filters {
@@ -87,6 +88,10 @@
 .campaign-review {
   display: grid;
   gap: 20px;
+}
+/* The wide table scrolls inside its frame instead of widening a phone page. */
+.campaign-results {
+  min-width: 0;
 }
 .campaign-table a {
   color: var(--accent);
@@ -211,6 +216,101 @@
 .campaign-files a[aria-current] {
   font-weight: 600;
   text-decoration: underline;
+}
+.campaign-views {
+  display: inline-flex;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 14px;
+}
+.campaign-views a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+}
+.campaign-views a + a {
+  border-left: 1px solid var(--line);
+}
+.campaign-views a[aria-current] {
+  background: var(--selected);
+  color: var(--on-selected);
+  font-weight: 500;
+}
+.campaign-keys {
+  margin-bottom: 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+/* The current application keeps a visible place and a visible focus. */
+.campaign-table a:focus-visible,
+.campaign-card a:focus-visible,
+.campaign-views a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.campaign-board {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+.campaign-column {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--wash);
+}
+.campaign-column.is-over {
+  outline: 2px dashed var(--accent);
+}
+.campaign-column h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.campaign-count {
+  margin-left: 4px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.campaign-column ul {
+  display: grid;
+  gap: 8px;
+}
+.campaign-card {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 14px;
+}
+.campaign-card[draggable] {
+  cursor: grab;
+}
+.campaign-card[aria-current] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.campaign-card a {
+  color: var(--accent);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.campaign-card .campaign-flag {
+  justify-self: start;
+  margin-left: 0;
+}
+@media (min-width: 700px) {
+  .campaign-board {
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  }
 }
 /* On a phone the open application comes first, then the list. */
 @media (max-width: 899px) {
