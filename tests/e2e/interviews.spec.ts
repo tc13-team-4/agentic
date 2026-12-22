@@ -403,3 +403,118 @@ test("a candidate confirms a time on a phone, then moves it to Thursday morning"
   ] as const)
     expect((await call(page, "POST", path + action, body)).status()).toBe(403);
 });
+
+test("a campaign plan books four sessions only once the coordinator confirms it", async ({
+  browser,
+  page: manager,
+}) => {
+  test.setTimeout(400000);
+  await signIn(manager, "Department manager");
+  const hr = await as(browser, "HR director");
+  const recruiter = await as(browser, "Recruiter");
+  const coordinator = await as(browser, "Coordinator");
+  const assessor = await as(browser, "Assessor");
+  // Skills of its own, so interviews left by other tests need no planning here.
+  const suffix = crypto.randomUUID().slice(0, 6);
+  const skills = ["Pricing " + suffix, "Reporting " + suffix];
+  const campaign = await forwardedCampaign(
+    manager,
+    hr,
+    recruiter,
+    ["CV-9421", "CV-9422"],
+    { skills },
+  );
+  // One assessor has exactly the time for four consecutive hours.
+  const date = new Date(Date.now() + 15 * 86400000);
+  const day = date.toISOString().slice(0, 10);
+  const weekday = date.getUTCDay() || 7;
+  const expertise = {
+    skills,
+    availability: [{ weekday, starts: "09:00", ends: "13:00" }],
+  };
+  expect(
+    (await call(assessor, "PUT", "me/expertise", expertise)).status(),
+  ).toBe(200);
+  const records = async () => {
+    const path = `interviews/schedule?campaign=${campaign.id}&week=${day}`;
+    return (await (await call(coordinator, "GET", path)).json()).counts;
+  };
+  const waiting = {
+    unscheduled: 4,
+    pending: 0,
+    requests: 0,
+    confirmed: 0,
+    outstanding: 0,
+  };
+
+  await coordinator.goto("/workspace");
+  const plan = coordinator.getByRole("region", { name: "Plan interviews" });
+  await plan.getByLabel("Campaign").selectOption(campaign.id);
+  await plan.getByLabel("Minutes per interview").fill("60");
+  await plan.getByLabel("From").fill(day);
+  await plan.getByLabel("To", { exact: true }).fill(day);
+  await plan.getByRole("button", { name: "Preview plan" }).click();
+  const sessions = plan
+    .getByRole("table", { name: "Proposed sessions" })
+    .getByRole("row");
+  await expect(sessions).toHaveCount(5);
+  for (const hours of ["09:00–10:00", "10:00–11:00", "11:00–12:00"])
+    await expect(sessions.filter({ hasText: hours })).toHaveCount(1);
+  await expect(sessions.nth(1)).toContainText("4 in this plan");
+  expect(await records()).toEqual(waiting);
+
+  // A time that another session of the plan uses is refused, with the reason.
+  await sessions
+    .nth(1)
+    .getByRole("button", { name: /^Change/ })
+    .click();
+  const dialog = coordinator.getByRole("dialog");
+  await dialog.getByLabel("Start, Algiers time").fill(day + "T11:30");
+  await dialog.getByRole("button", { name: "Apply change" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Another session in this plan needs Mehdi",
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await plan.screenshot({ path: test.info().outputPath("plan.png") });
+
+  // The assessor becomes unavailable, so confirming books nothing.
+  await plan
+    .getByLabel("Meeting link for Mehdi")
+    .fill("https://meet.example.test/plan");
+  const shorter = {
+    skills,
+    availability: [{ weekday, starts: "09:00", ends: "12:00" }],
+  };
+  await call(assessor, "PUT", "me/expertise", shorter);
+  await plan.getByRole("button", { name: "Confirm 4 interviews" }).click();
+  await expect(plan.getByRole("alert")).toContainText(
+    "Nothing was booked or sent.",
+  );
+  expect(await records()).toEqual(waiting);
+  await plan.getByRole("button", { name: "Refresh plan" }).click();
+  await expect(sessions).toHaveCount(4);
+  await expect(
+    plan.getByRole("table", { name: "Sessions that are not possible" }),
+  ).toContainText("used by other sessions in this plan (Mehdi)");
+  await coordinator.setViewportSize({ width: 390, height: 900 });
+  await plan.screenshot({ path: test.info().outputPath("plan-phone.png") });
+  await coordinator.setViewportSize({ width: 1440, height: 900 });
+
+  // With the hours restored, the four sessions are booked together.
+  await call(assessor, "PUT", "me/expertise", expertise);
+  await plan.getByRole("button", { name: "Preview plan" }).click();
+  await expect(sessions).toHaveCount(5);
+  await plan
+    .getByLabel("Meeting link for Mehdi")
+    .fill("https://meet.example.test/plan");
+  await plan.getByRole("button", { name: "Confirm 4 interviews" }).click();
+  await expect(coordinator.getByText("4 interviews confirmed.")).toBeVisible();
+  expect(await records()).toEqual({ ...waiting, unscheduled: 0, confirmed: 4 });
+  await assessor.goto("/workspace");
+  await expect(
+    assessor.getByRole("article").filter({ hasText: campaign.title }),
+  ).toHaveCount(4);
+  const input = { duration_minutes: 60, starts_on: day, ends_on: day };
+  const path = `campaigns/${campaign.id}/interviews/plan`;
+  expect((await call(assessor, "POST", path, input)).status()).toBe(403);
+});

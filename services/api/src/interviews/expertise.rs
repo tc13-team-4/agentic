@@ -50,9 +50,9 @@ pub(crate) struct ExpertiseInput {
 #[derive(sqlx::FromRow)]
 pub(super) struct HoursRow {
     pub(super) account_id: Uuid,
-    weekday: i16,
-    starts: NaiveTime,
-    ends: NaiveTime,
+    pub(super) weekday: i16,
+    pub(super) starts: NaiveTime,
+    pub(super) ends: NaiveTime,
 }
 
 impl HoursRow {
