@@ -6,7 +6,10 @@ import { connection } from "../../session";
 export type Invitation = components["schemas"]["InvitationInput"];
 export type ExpertiseInput = components["schemas"]["ExpertiseInput"];
 type EvaluationInput = components["schemas"]["EvaluationInput"];
-type Reply<T> = { data?: T; error?: string };
+export type PlanInput = components["schemas"]["PlanInput"];
+export type PlanConfirmation = components["schemas"]["PlanConfirmation"];
+/** `stale` means the records changed since they were shown. */
+type Reply<T> = { data?: T; error?: string; stale?: boolean };
 
 const unavailable = "Doxa is unavailable. Try again shortly.";
 
@@ -28,7 +31,8 @@ async function send<T>(
       result.response.status === 401
         ? "Sign in again to continue."
         : messages[result.response.status];
-    if (message) return { error: message };
+    if (message)
+      return { error: message, stale: result.response.status === 409 };
   } catch {
     /* Lost connection */
   }
@@ -50,6 +54,41 @@ export async function proposeInterviews(campaign: string, input: Invitation) {
     },
     ({ api, headers }) =>
       api.POST("/v1/campaigns/{id}/interviews", {
+        headers,
+        params: { path: { id: campaign } },
+        body: input,
+      }),
+  );
+}
+
+/** Reads a possible schedule. Nothing is saved. */
+export async function previewPlan(campaign: string, input: PlanInput) {
+  return send(
+    [campaign],
+    {
+      ...planning,
+      422: "Use 15 to 240 minutes and a period of up to 31 days, from today and within the next 180 days.",
+    },
+    ({ api, headers }) =>
+      api.POST("/v1/campaigns/{id}/interviews/plan", {
+        headers,
+        params: { path: { id: campaign } },
+        body: input,
+      }),
+  );
+}
+
+/** Books and sends every session of the plan, or none. */
+export async function confirmPlan(campaign: string, input: PlanConfirmation) {
+  return send(
+    [campaign],
+    {
+      ...planning,
+      409: "The schedule changed after this preview. Nothing was booked or sent.",
+      422: "Check the links or address. Video interviews need an https:// link. Nothing was booked or sent.",
+    },
+    ({ api, headers }) =>
+      api.POST("/v1/campaigns/{id}/interviews/plan/confirmation", {
         headers,
         params: { path: { id: campaign } },
         body: input,

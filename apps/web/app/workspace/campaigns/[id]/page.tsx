@@ -21,7 +21,9 @@ import { EvidenceSearch } from "./evidence";
 import { readCitation } from "./evidence-search";
 import { stage } from "./labels";
 import { ReviewKeys, type KeyTargets } from "./review-keys";
+import { HiddenState } from "./hidden-state";
 import {
+  evidenceOf,
   href,
   pageOf,
   pageSize,
@@ -213,6 +215,13 @@ export default async function CampaignApplicationsPage({
                     {stage(status)} ({count})
                   </option>
                 ))}
+                {/* A question can ask for a stage no application has reached. */}
+                {state.status &&
+                  !data.stages.some((s) => s.status === state.status) && (
+                    <option value={state.status}>
+                      {stage(state.status)} (0)
+                    </option>
+                  )}
               </select>
             </Field>
             <Field id="version" label="Profile version">
@@ -223,6 +232,10 @@ export default async function CampaignApplicationsPage({
                     V{version} ({count})
                   </option>
                 ))}
+                {state.version &&
+                  !data.versions.some((v) => v.version === state.version) && (
+                    <option value={state.version}>V{state.version} (0)</option>
+                  )}
               </select>
             </Field>
             <Field id="incomplete" label="Documents">
@@ -250,10 +263,13 @@ export default async function CampaignApplicationsPage({
               </select>
             </Field>
             {/* The view stays; the open application may no longer match. */}
-            <input type="hidden" name="view" value={view} />
+            <HiddenState state={{ view, ...evidenceOf(state) }} />
             <div>
               <button className="request-action">Apply</button>
-              <Link className="audit-link" href={path + href({ view })}>
+              <Link
+                className="audit-link"
+                href={path + href({ view, ...evidenceOf(state) })}
+              >
                 Clear
               </Link>
             </div>

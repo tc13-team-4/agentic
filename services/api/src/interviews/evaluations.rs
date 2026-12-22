@@ -134,6 +134,7 @@ pub(crate) struct IncompleteEvaluation {
 pub(crate) struct Evaluation {
     interview: Interview,
     /// The confirmed time has started. A report cannot be submitted before.
+    #[serde(skip)]
     started: bool,
     /// 0 until the first save. Send it back with the next one.
     version: i32,

@@ -3,8 +3,8 @@ import type { components } from "@doxa/api-client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { offerTimes } from "./actions";
-import { applicant, date, hoursLabel, slotLabel } from "./format";
-import { algiers, SlotFields } from "./slot-fields";
+import { applicant, date, fromAlgiers, hoursLabel, slotLabel } from "./format";
+import { SlotFields } from "./slot-fields";
 import { Times } from "./times";
 
 type Interview = components["schemas"]["Interview"];
@@ -66,7 +66,7 @@ function OfferDialog({
     if (busy) return;
     setBusy(true);
     setError("");
-    const result = await offerTimes(interview.id, slots.map(algiers)).catch(
+    const result = await offerTimes(interview.id, slots.map(fromAlgiers)).catch(
       () => ({ data: undefined, error: undefined }),
     );
     setBusy(false);

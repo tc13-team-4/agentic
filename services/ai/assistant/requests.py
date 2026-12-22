@@ -3,6 +3,7 @@
 import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
+from typing import Protocol
 
 from pydantic import BaseModel, TypeAdapter
 
@@ -27,7 +28,12 @@ MONTHS = [
     "Dec",
 ]
 # The interface adds one of these to the reply once the user has answered a card.
-SETTLED = ("Change saved.", "Added to the form.", "Preview dismissed.")
+SETTLED = (
+    "Change saved.",
+    "Added to the form.",
+    "Interviews confirmed.",
+    "Preview dismissed.",
+)
 # Words that name no request in particular.
 COMMON = {
     *("a", "an", "the", "my", "our", "your", "for", "of", "in", "on", "to", "and"),
@@ -109,7 +115,11 @@ def words(text: str) -> set[str]:
     return {w[:-1] if len(w) > 3 and w.endswith("s") else w for w in found}
 
 
-def named(text: str, requests: list[Summary]) -> list[Summary]:
+class Titled(Protocol):
+    job_title: str
+
+
+def named[T: Titled](text: str, requests: list[T]) -> list[T]:
     """The requests whose titles fit the text best. More than one means ask."""
     said = words(text)
     scored = []

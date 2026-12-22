@@ -6,94 +6,154 @@
   background: var(--surface);
 }
 .evidence h2 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin-bottom: 12px;
   font-size: 18px;
   font-weight: 600;
 }
 .evidence h3 {
-  margin: 16px 0 8px;
+  margin: 24px 0 8px;
   font-size: 15px;
   font-weight: 600;
 }
+.evidence h4 {
+  font-size: 14px;
+  font-weight: 600;
+}
 .evidence-form {
-  display: grid;
-  grid-template-columns: minmax(240px, 2fr) minmax(180px, 1fr) auto auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   align-items: end;
 }
-@media (max-width: 900px) {
-  .evidence-form {
-    grid-template-columns: 1fr;
+.evidence-form > [data-slot="field"]:first-of-type {
+  flex: 1 1 260px;
+}
+.evidence-form select {
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--control);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.evidence-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 32px;
+  align-items: start;
+  margin-top: 16px;
+  padding-block: 16px;
+  border-block: 1px solid var(--line);
+  font-size: 14px;
+}
+.evidence-filters > [data-slot="field"] {
+  flex: 1 1 240px;
+}
+.evidence-filters legend {
+  margin-bottom: 8px;
+  font-weight: 500;
+}
+.evidence-filters fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.evidence-filters fieldset label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  font-weight: 400;
+}
+.evidence-filters input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+.evidence-filters ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+.evidence-filters li a {
+  margin-left: 8px;
+}
+.evidence-buttons {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+@media (min-width: 700px) {
+  .evidence-buttons {
+    align-self: end;
+    margin-left: auto;
   }
 }
-.evidence-note,
-.evidence-problem,
-.evidence-limit {
-  margin-top: 12px;
-  padding: 8px 12px;
-  border-radius: 6px;
-  background: var(--wash);
-  color: var(--muted);
+.evidence-apply {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--outline);
+  border-radius: 8px;
+  font-weight: 500;
+}
+.evidence-apply:hover {
+  background: var(--hover);
+}
+.evidence-answer {
+  margin-top: 16px;
   font-size: 14px;
 }
 .evidence-problem {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
   color: var(--danger);
   background: var(--danger-wash);
+  font-size: 14px;
+}
+.evidence-note,
+.evidence-limit {
+  margin-top: 12px;
+  color: var(--muted);
 }
 .evidence-counts table {
   margin-top: 8px;
-  font-size: 14px;
 }
 .evidence-counts th,
 .evidence-counts td {
-  padding: 4px 16px 4px 0;
+  padding: 4px 24px 4px 0;
   text-align: left;
+  vertical-align: top;
 }
-.evidence-findings > li {
-  margin-bottom: 8px;
-  font-size: 14px;
+.evidence-counts td:last-child {
+  font-variant-numeric: tabular-nums;
 }
-.evidence-findings ul {
-  margin: 4px 0 0 16px;
-  list-style: disc;
+.evidence-also,
+.evidence-kind,
+.evidence-assessment,
+.evidence-places {
   color: var(--muted);
 }
-.evidence-missing {
-  color: var(--warning);
+.evidence-findings {
+  display: grid;
+  gap: 16px;
 }
-.evidence-section ol {
+.evidence-findings > li + li {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.evidence-findings ol {
   display: grid;
   gap: 12px;
+  margin-top: 8px;
+}
+.evidence-summary li + li {
+  margin-top: 4px;
 }
 .evidence blockquote,
 .evidence-marker blockquote {
   margin-top: 4px;
   padding-left: 12px;
-  border-left: 3px solid var(--accent);
+  border-left: 2px solid var(--line);
   white-space: pre-line;
-  font-size: 14px;
-}
-.evidence-keyword,
-.evidence-support {
-  display: inline-block;
-  margin-left: 8px;
-  padding: 0 8px;
-  border-radius: 999px;
-  background: var(--accent-wash);
-  color: var(--accent);
-  font-size: 12px;
-  line-height: 20px;
-}
-.evidence-support {
-  margin-left: 0;
-}
-.evidence-support.is-unconfirmed,
-.evidence-support.is-partial {
-  background: var(--warning-wash);
-  color: var(--warning);
+  overflow-wrap: anywhere;
 }
 .evidence-marker {
   display: flex;

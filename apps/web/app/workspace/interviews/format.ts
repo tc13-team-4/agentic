@@ -53,6 +53,12 @@ export function averageLabel({
   return average + (skipped ? `, ${skipped} N/A` : "");
 }
 
+/** "2026-12-28T10:00" in Algiers, which keeps UTC+1 all year, and back. */
+export const fromAlgiers = (local: string) =>
+  new Date(local + ":00+01:00").toISOString();
+export const toAlgiers = (iso: string) =>
+  new Date(Date.parse(iso) + 3600000).toISOString().slice(0, 16);
+
 /** Adds days to a YYYY-MM-DD date. */
 export function shift(on: string, days: number) {
   const value = new Date(on + "T12:00:00Z");

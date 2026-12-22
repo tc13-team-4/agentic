@@ -14,7 +14,10 @@ import type { ChatReply } from "./contract";
 
 // services/ai/assistant/requests.py looks for these texts to skip finished requests.
 export type Settled =
-  "Change saved." | "Added to the form." | "Preview dismissed.";
+  | "Change saved."
+  | "Added to the form."
+  | "Interviews confirmed."
+  | "Preview dismissed.";
 export type Turn = {
   role: "user" | "assistant";
   content: string;

@@ -214,3 +214,75 @@
 .interview-link:hover {
   text-decoration: underline;
 }
+.plan-form {
+  grid-template-columns: 2fr repeat(3, 1fr) auto;
+  align-items: end;
+}
+.plan-review {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  container-type: inline-size;
+}
+.plan-review h3 {
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.plan-review .notice {
+  margin: 0;
+}
+.plan-reason {
+  min-width: 220px;
+  color: var(--muted);
+}
+.interview-form .plan-details {
+  gap: 14px;
+  max-width: 560px;
+}
+@media (max-width: 900px) {
+  .plan-form {
+    grid-template-columns: 1fr 1fr;
+  }
+  .plan-form > :is(label:nth-child(-n + 2), button) {
+    grid-column: 1 / -1;
+  }
+}
+/* In the assistant and on a phone each session reads as a short list. */
+@container (width < 640px) {
+  .plan-review thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .plan-review :is(table, tbody, tr, td) {
+    display: block;
+  }
+  .plan-review tr {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .plan-review tr:last-child {
+    border-bottom: 0;
+  }
+  .plan-review td {
+    padding: 2px 0;
+    border: 0;
+  }
+  .plan-review td:first-child {
+    font-weight: 600;
+  }
+  .plan-review td:has(button) {
+    padding-top: 6px;
+  }
+  .action-card .campaign-table {
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+  }
+  .action-card .plan-review tr {
+    padding-inline: 0;
+  }
+}

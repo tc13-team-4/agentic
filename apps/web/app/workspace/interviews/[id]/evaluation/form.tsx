@@ -66,6 +66,8 @@ function useAutosave(initial: Evaluation) {
   }
   /** Saves what is not saved yet. Resolves to nothing when that fails. */
   function save() {
+    if (clean.current === latest.current)
+      return Promise.resolve(stored.current);
     running.current ??= run().finally(() => {
       running.current = undefined;
     });
@@ -188,9 +190,10 @@ export function EvaluationForm({ initial }: { initial: Evaluation }) {
     if (!current) return;
     if (current.missing.length)
       return setRefusal("Complete the missing answers before you submit.");
-    if (!current.started)
+    const { appointment } = current.interview;
+    if (!appointment || new Date(appointment.starts_at) > new Date())
       return setRefusal(
-        "You can submit once the confirmed interview time has started.",
+        "You can submit once the confirmed interview time has started. Reload the page if that time has changed.",
       );
     dialog.current?.showModal();
   }

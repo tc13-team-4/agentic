@@ -19,7 +19,7 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.evaluation h2 + p {
+.evaluation section > h2 + p {
   margin-top: -8px;
 }
 .evaluation fieldset {
@@ -52,6 +52,10 @@
 }
 .evaluation-summary {
   font-size: 14px;
+}
+.evaluation-summary strong,
+.evaluation-report strong {
+  color: var(--ink);
 }
 .evaluation-summary li + li {
   margin-top: 4px;
