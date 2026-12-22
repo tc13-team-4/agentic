@@ -2,6 +2,9 @@
 use super::*;
 use chrono::{Datelike, Duration, NaiveTime, Utc};
 
+#[path = "interviews/plan_tests.rs"]
+mod plan;
+
 /// An active campaign (essential skills French and English) with three imported
 /// applications. CV-0301 and CV-0302 are forwarded, CV-0303 is only received.
 struct Planning {

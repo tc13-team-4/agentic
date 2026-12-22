@@ -170,6 +170,8 @@ impl Modify for AuthScheme {
         interviews::propose,
         interviews::discard,
         interviews::confirm,
+        interviews::plan::preview,
+        interviews::plan::confirm,
         evidence::search,
         evidence::passage,
         closure::read_closure,

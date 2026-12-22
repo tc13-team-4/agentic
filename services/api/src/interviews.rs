@@ -20,6 +20,11 @@
 //!   confirmed interview's `doxa.interview_slots` or ask for another time. It can
 //!   narrow the assignment window to the chosen slot and refine "outstanding
 //!   evaluations", which counts confirmed interviews whose last slot has ended.
+//! - `plan` proposes a whole campaign's interviews and, once the coordinator
+//!   confirms, creates and confirms them here through `create` and `confirm_all`.
+pub(crate) mod plan;
+mod planner;
+
 use crate::{
     AppState, Identity, Role,
     applications::DocumentKind,
@@ -45,6 +50,11 @@ const GROUP: usize = 50;
 const SLOTS: usize = 10;
 /// How long after the last offered slot the assessor keeps access, to evaluate.
 const EVALUATION_DAYS: i64 = 3;
+
+/// An interview starts in the future, at most 180 days away.
+fn bookable(start: DateTime<Utc>, now: DateTime<Utc>) -> bool {
+    start > now && start <= now + Duration::days(180)
+}
 
 fn unavailable(_: sqlx::Error) -> StatusCode {
     StatusCode::SERVICE_UNAVAILABLE
@@ -107,7 +117,7 @@ pub(crate) struct InterviewCampaign {
     title: String,
 }
 
-#[derive(Serialize, ToSchema)]
+#[derive(Clone, Serialize, ToSchema)]
 pub(crate) struct InterviewApplication {
     id: Uuid,
     source_id: Option<String>,
@@ -619,6 +629,10 @@ pub(crate) struct WeekQuery {
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Unscheduled {
+    /// Who must not be in two interviews at once: the candidate's account when
+    /// known, since one person can have several applications.
+    #[serde(skip)]
+    person: Uuid,
     campaign: InterviewCampaign,
     application: InterviewApplication,
     skill: String,
@@ -678,29 +692,21 @@ struct Forwarded {
     application_id: Uuid,
     source_id: Option<String>,
     candidate: Option<String>,
+    person: Uuid,
     skills: Jsonb<Vec<String>>,
     forwarded_at: DateTime<Utc>,
 }
 
-/// Unscheduled skills of forwarded applications, interviews to confirm, this
-/// week's confirmed interviews and evaluations still outstanding. Coordinators only.
-#[utoipa::path(get, path = "/v1/interviews/schedule", params(WeekQuery), responses((status = 200, body = Schedule), (status = 400), (status = 401), (status = 403), (status = 503)))]
-pub(crate) async fn schedule(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Query(query): Query<WeekQuery>,
-) -> Result<Json<Schedule>, StatusCode> {
-    signed_in(&state, &headers, Role::Coordinator).await?;
-    let day = query
-        .week
-        .unwrap_or_else(|| Utc::now().with_timezone(&algiers()).date_naive());
-    let starts_on = day - Duration::days(i64::from(day.weekday().num_days_from_monday()));
-    let ends_on = starts_on + Duration::days(6);
-    let mut db = state.db.acquire().await.map_err(unavailable)?;
-
+/// Each essential skill of a forwarded application that has no interview yet,
+/// first forwarded first.
+async fn unscheduled(
+    db: &mut PgConnection,
+    campaign: Option<Uuid>,
+) -> Result<Vec<Unscheduled>, StatusCode> {
     let forwarded: Vec<Forwarded> = sqlx::query_as(
         "select c.id as campaign_id, c.reference, c.title, p.id as application_id, p.source_id,
-            a.display_name as candidate, k.posting->'essential' as skills,
+            a.display_name as candidate, coalesce(p.candidate_id, p.id) as person,
+            k.posting->'essential' as skills,
             fe.occurred_at as forwarded_at
         from doxa.applications p
         join doxa.screening_forwards f on f.application_id = p.id
@@ -711,7 +717,7 @@ pub(crate) async fn schedule(
         where p.status = 'forwarded' and ($1::uuid is null or c.id = $1)
         order by fe.occurred_at, c.reference, p.source_id, p.id",
     )
-    .bind(query.campaign)
+    .bind(campaign)
     .fetch_all(&mut *db)
     .await
     .map_err(unavailable)?;
@@ -737,6 +743,7 @@ pub(crate) async fn schedule(
                 continue;
             }
             unscheduled.push(Unscheduled {
+                person: f.person,
                 campaign: InterviewCampaign {
                     id: f.campaign_id,
                     reference: f.reference.clone(),
@@ -753,6 +760,26 @@ pub(crate) async fn schedule(
             });
         }
     }
+    Ok(unscheduled)
+}
+
+/// Unscheduled skills of forwarded applications, interviews to confirm, this
+/// week's confirmed interviews and evaluations still outstanding. Coordinators only.
+#[utoipa::path(get, path = "/v1/interviews/schedule", params(WeekQuery), responses((status = 200, body = Schedule), (status = 400), (status = 401), (status = 403), (status = 503)))]
+pub(crate) async fn schedule(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<WeekQuery>,
+) -> Result<Json<Schedule>, StatusCode> {
+    signed_in(&state, &headers, Role::Coordinator).await?;
+    let day = query
+        .week
+        .unwrap_or_else(|| Utc::now().with_timezone(&algiers()).date_naive());
+    let starts_on = day - Duration::days(i64::from(day.weekday().num_days_from_monday()));
+    let ends_on = starts_on + Duration::days(6);
+    let mut db = state.db.acquire().await.map_err(unavailable)?;
+
+    let unscheduled = unscheduled(&mut db, query.campaign).await?;
 
     // Each list is chosen by ID, then every interview is loaded once.
     let lists: Vec<(Uuid, bool, bool, bool)> = sqlx::query_as(
@@ -900,6 +927,22 @@ pub(crate) async fn propose(
 ) -> Result<Json<Vec<Interview>>, StatusCode> {
     let user = signed_in(&state, &headers, Role::Coordinator).await?;
     let input = json(input)?;
+    let mut tx = state.db.begin().await.map_err(unavailable)?;
+    let ids = create(&mut tx, user.id, campaign, &input, None).await?;
+    let interviews = load(&mut tx, &ids).await?;
+    tx.commit().await.map_err(written)?;
+    Ok(Json(interviews))
+}
+
+/// Checks and writes the proposals of one invitation. `reason` goes to the audit
+/// log. The caller commits.
+async fn create(
+    tx: &mut PgConnection,
+    user: Uuid,
+    campaign: Uuid,
+    input: &InvitationInput,
+    reason: Option<&str>,
+) -> Result<Vec<Uuid>, StatusCode> {
     let invalid = Err(StatusCode::UNPROCESSABLE_ENTITY);
     let location = input.location.trim();
     let preparation = input
@@ -925,14 +968,10 @@ pub(crate) async fn propose(
         || input.slots.is_empty()
         || input.slots.len() > SLOTS
         || starts.len() != input.slots.len()
-        || input
-            .slots
-            .iter()
-            .any(|s| *s <= now || *s > now + Duration::days(180))
+        || input.slots.iter().any(|s| !bookable(*s, now))
     {
         return invalid;
     }
-    let mut tx = state.db.begin().await.map_err(unavailable)?;
     let (version, Jsonb(essential)): (i32, Jsonb<Vec<String>>) = sqlx::query_as(
         "select c.profile_version, k.posting->'essential' from doxa.campaigns c
         join doxa.launch_packages k on (k.request_id, k.revision) = (c.request_id, c.profile_version)
@@ -1012,9 +1051,9 @@ pub(crate) async fn propose(
             p.source_id.as_deref().unwrap_or("Application")
         );
         let event = audit::append(
-            &mut tx,
+            &mut *tx,
             NewEvent {
-                actor: user.id,
+                actor: user,
                 campaign: Some(campaign),
                 category: AuditCategory::Change,
                 action: "interview.proposed",
@@ -1023,7 +1062,7 @@ pub(crate) async fn propose(
                 label: &label.chars().take(160).collect::<String>(),
                 revision: None,
                 profile: ProfileAt::Version(version),
-                reason: None,
+                reason,
                 source_event: p.forward_event,
             },
         )
@@ -1045,7 +1084,7 @@ pub(crate) async fn propose(
         .bind(input.format)
         .bind(location)
         .bind(preparation)
-        .bind(user.id)
+        .bind(user)
         .bind(event)
         .execute(&mut *tx)
         .await
@@ -1064,9 +1103,7 @@ pub(crate) async fn propose(
         }
         ids.push(id);
     }
-    let interviews = load(&mut tx, &ids).await?;
-    tx.commit().await.map_err(written)?;
-    Ok(Json(interviews))
+    Ok(ids)
 }
 
 /// Discards a proposal so it can be planned again. A confirmed interview gets
@@ -1167,6 +1204,18 @@ pub(crate) async fn confirm(
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
     let mut tx = state.db.begin().await.map_err(unavailable)?;
+    confirm_all(&mut tx, user.id, &input.interviews).await?;
+    let interviews = load(&mut tx, &input.interviews).await?;
+    tx.commit().await.map_err(unavailable)?;
+    Ok(Json(interviews))
+}
+
+/// Confirms proposals and opens each assessor's access. The caller commits.
+async fn confirm_all(
+    tx: &mut PgConnection,
+    user: Uuid,
+    interviews: &[Uuid],
+) -> Result<(), StatusCode> {
     // A simultaneous confirmation waits for the lock, then sees `confirmed`.
     let locked: Vec<Locked> = sqlx::query_as(
         "select i.id, i.status, i.application_id, p.status as application_status, p.campaign_id,
@@ -1181,11 +1230,11 @@ pub(crate) async fn confirm(
         from doxa.interviews i join doxa.applications p on p.id = i.application_id
         where i.id = any($1) order by i.id for update of i",
     )
-    .bind(&input.interviews)
+    .bind(interviews)
     .fetch_all(&mut *tx)
     .await
     .map_err(unavailable)?;
-    if locked.len() != input.interviews.len() {
+    if locked.len() != interviews.len() {
         return Err(StatusCode::NOT_FOUND);
     }
     let now = Utc::now();
@@ -1216,9 +1265,9 @@ pub(crate) async fn confirm(
         // On the application, so the candidate timeline dates it. No reason is
         // recorded, and the timeline never reads the label.
         let event = audit::append(
-            &mut tx,
+            &mut *tx,
             NewEvent {
-                actor: user.id,
+                actor: user,
                 campaign: Some(i.campaign_id),
                 category: AuditCategory::Confirmation,
                 action: "interview.confirmed",
@@ -1239,16 +1288,14 @@ pub(crate) async fn confirm(
             where id = $1",
         )
         .bind(i.id)
-        .bind(user.id)
+        .bind(user)
         .bind(event)
         .bind(assignment)
         .execute(&mut *tx)
         .await
         .map_err(unavailable)?;
     }
-    let interviews = load(&mut tx, &input.interviews).await?;
-    tx.commit().await.map_err(unavailable)?;
-    Ok(Json(interviews))
+    Ok(())
 }
 
 pub(crate) fn routes() -> Router<AppState> {
@@ -1259,6 +1306,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/v1/interviews/confirmation", post(confirm))
         .route("/v1/interviews/{id}", delete(discard))
         .route("/v1/campaigns/{id}/interviews", post(propose))
+        .merge(plan::routes())
 }
 
 #[cfg(test)]

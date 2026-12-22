@@ -11,7 +11,17 @@ import {
   discardInterview,
   proposeInterviews,
 } from "./actions";
-import { date, formats, shift, slotLabel, weekdays } from "./format";
+import { FormatField, LocationField, PreparationField } from "./fields";
+import {
+  applicant,
+  date,
+  formats,
+  fromAlgiers,
+  shift,
+  slotLabel,
+  weekdays,
+} from "./format";
+import PlanForm from "./plan-form";
 
 type Schedule = components["schemas"]["Schedule"];
 type Unscheduled = components["schemas"]["Unscheduled"];
@@ -21,10 +31,6 @@ type Format = components["schemas"]["InterviewFormat"];
 
 const unavailable = "Doxa is unavailable. Try again shortly.";
 const rowKey = (u: Unscheduled) => u.application.id + "/" + u.skill_key;
-const applicant = (a: {
-  source_id?: string | null;
-  candidate?: string | null;
-}) => [a.source_id ?? "Application", a.candidate].filter(Boolean).join(" · ");
 
 export function hoursLabel(hours: Assessor["availability"]) {
   return hours.length
@@ -78,6 +84,7 @@ export default function WeeklySchedule({
           </div>
         ))}
       </dl>
+      <PlanForm items={schedule.unscheduled} />
       <UnscheduledList
         items={schedule.unscheduled}
         assessors={schedule.assessors}
@@ -448,9 +455,6 @@ function UnscheduledList({
   );
 }
 
-/** "2026-12-28T10:00" in Algiers, which keeps UTC+1 all year. */
-const algiers = (local: string) => new Date(local + ":00+01:00").toISOString();
-
 function InviteDialog({
   items,
   assessors,
@@ -492,7 +496,7 @@ function InviteDialog({
       format,
       location: location.trim(),
       preparation: preparation.trim() || null,
-      slots: slots.map(algiers),
+      slots: slots.map(fromAlgiers),
     }).catch(() => ({ data: undefined, error: unavailable }));
     setBusy(false);
     if (!result.data) return setError(result.error ?? unavailable);
@@ -560,42 +564,14 @@ function InviteDialog({
               required
             />
           </label>
-          <fieldset>
-            <legend>Format</legend>
-            {(Object.keys(formats) as Format[]).map((f) => (
-              <label key={f} className="inline-flex items-center gap-2 mr-4">
-                <input
-                  type="radio"
-                  name="format"
-                  className="size-4 accent-(--accent)"
-                  checked={format === f}
-                  onChange={() => setFormat(f)}
-                />
-                {formats[f]}
-              </label>
-            ))}
-          </fieldset>
-          <label>
-            {format === "video" ? "Meeting link" : "Address"}
-            <input
-              type={format === "video" ? "url" : "text"}
-              placeholder={format === "video" ? "https://" : undefined}
-              maxLength={500}
-              value={location}
-              onChange={(e) => setLocation(e.target.value)}
-              required
-            />
-          </label>
-          <label>
-            Preparation details (optional)
-            <textarea
-              className="review-note"
-              rows={3}
-              maxLength={2000}
-              value={preparation}
-              onChange={(e) => setPreparation(e.target.value)}
-            />
-          </label>
+          <FormatField value={format} change={setFormat} />
+          <LocationField
+            label={format === "video" ? "Meeting link" : "Address"}
+            format={format}
+            value={location}
+            change={setLocation}
+          />
+          <PreparationField value={preparation} change={setPreparation} />
           <fieldset>
             <legend>Offered slots, Algiers time</legend>
             {slots.map((slot, n) => (
