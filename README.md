@@ -80,6 +80,17 @@ The Python worker extracts sections, pages and line boxes with PyMuPDF. It remov
 
 FastAPI embeds the question with `DOXA_EMBEDDER` (`hash-1` by default, `bge-m3` to match a real index, `off` for keywords only). If FastAPI is down, the page falls back to Axum's keyword search. For the summary, FastAPI sends Qwen the question and at most six cited excerpts. These are redacted, already authorized, and carry no names, IDs or file data. Qwen returns a short summary with citations, and counts never come from the model. **To send Qwen nothing, set `DOXA_EVIDENCE_SUMMARY=off` for FastAPI.** Without Qwen, search still returns cited passages and says that the summary is unavailable.
 
+### Retrieval benchmark
+
+`services/ai/benchmark` holds synthetic CVs and labeled questions in English and French. One command imports, indexes and searches them, checks that callers without access get nothing, and writes [the report](docs/execution/retrieval-benchmark.md). Use a scratch database, since it adds campaigns:
+
+```sh
+TEST_DATABASE_URL=... DOXA_BENCHMARK_REPORT=docs/execution/retrieval-benchmark.md \
+  cargo test --manifest-path services/api/Cargo.toml retrieval_benchmark -- --ignored --nocapture
+```
+
+CI runs it with `hash-1` and fails when results fall below the levels in `run.py`. The committed report used `DOXA_BENCHMARK_EMBEDDER=bge-m3`, which also measures search by meaning. Write labels from the CV text before running, and never change them to fit a result.
+
 ## Theme
 
 The app follows the system theme until someone picks Light or Dark from the theme menu. The browser remembers the choice. Use the tokens in [theme.css](apps/web/app/theme.css) for new UI, with `--on-accent` for text on `--accent`. `tests/connected/theme.spec.ts` checks both themes against WCAG AA.

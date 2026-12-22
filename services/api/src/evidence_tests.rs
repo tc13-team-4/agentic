@@ -17,6 +17,9 @@ use std::path::PathBuf;
 use tower::ServiceExt;
 use uuid::Uuid;
 
+#[path = "benchmark_tests.rs"]
+mod benchmark;
+
 async fn post(api: &super::Api, user: Uuid, path: &str, body: Value) -> (u16, Value) {
     let request = Request::post(path)
         .header(AUTHORIZATION, format!("Bearer {user}"))
