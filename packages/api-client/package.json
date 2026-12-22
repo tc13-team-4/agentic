@@ -1,5 +1,0 @@
-{
-  "name": "@doxa/api-client",
-  "private": true,
-  "exports": "./schema.ts"
-}
