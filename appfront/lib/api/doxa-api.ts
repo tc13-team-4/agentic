@@ -28,7 +28,7 @@ export type ReviewStatus =
 export interface LoginRequest {
   email: string;
   password: string;
-  role: AccountRole;
+  role?: AccountRole;
 }
 
 export interface LoginResponse {
